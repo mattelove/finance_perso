@@ -1925,3 +1925,161 @@ html[data-auth="pending"] body > :not(.nav):not(.cloud-banner) { visibility: hid
   cursor: pointer;
 }
 .cloud-banner-close:hover { color: var(--fg); }
+
+/* =========================================================
+   Calendrier des dépenses (Dashboard)
+   ========================================================= */
+
+/* Nuances : gris clair sans dépense, puis le bleu de l'app (#02066F)
+   mêlé de blanc à 70 %, 47 % et 22 %, jusqu'au bleu plein. */
+:root {
+  --heat-0: var(--color-lace-cap);
+  --heat-1: #B3B4D4;
+  --heat-2: #797BB3;
+  --heat-3: #3A3D8F;
+  --heat-4: var(--color-dark-royalty);
+}
+
+/* Colonne des jours fixe à gauche, grille qui défile à droite */
+.heat-frame {
+  display: flex;
+  align-items: flex-start;
+}
+
+.heat-frame > .heat-days {
+  flex: none;
+  width: auto;
+  padding-top: 2px;   /* même décalage que la grille, pour l'alignement */
+}
+
+/* Seule la grille défile, latéralement ; la bulle reste au-dessus, non rognée. */
+.heat-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 .35rem;
+}
+
+/* Dimensionné en pixels par dashboard.js : pas d'étirement à la largeur. */
+.heat-scroll > .heat-svg {
+  width: auto;
+  max-width: none;
+}
+
+.heat-axis-label {
+  font-size: 9.5px;
+  fill: var(--fg-faint);
+}
+
+.heat-cell {
+  fill: var(--heat-0);
+  cursor: pointer;   /* aussi requis par iOS pour signaler le toucher */
+}
+.heat-cell[data-level="1"] { fill: var(--heat-1); }
+.heat-cell[data-level="2"] { fill: var(--heat-2); }
+.heat-cell[data-level="3"] { fill: var(--heat-3); }
+.heat-cell[data-level="4"] { fill: var(--heat-4); }
+
+@media (hover: hover) {
+  .heat-cell:hover {
+    stroke: var(--color-midnight-blue);
+    stroke-width: 1;
+  }
+}
+
+/* Contour du jour, posé autour de la case sans la recouvrir */
+.heat-today {
+  fill: none;
+  stroke: var(--color-midnight-blue);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* Légende « Moins … Plus » */
+.heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-top: .5rem;
+  font-size: .72rem;
+  color: var(--fg-faint);
+}
+.heat-legend-label { margin-inline: .3rem; }
+
+.heat-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+  background: var(--heat-0);
+}
+.heat-swatch[data-level="1"] { background: var(--heat-1); }
+.heat-swatch[data-level="2"] { background: var(--heat-2); }
+.heat-swatch[data-level="3"] { background: var(--heat-3); }
+.heat-swatch[data-level="4"] { background: var(--heat-4); }
+
+/* Bulle : plus large que les autres, le texte peut passer à la ligne */
+.heat-tip {
+  min-width: 12rem;
+  max-width: 17rem;
+  white-space: normal;
+}
+
+.heat-tip-total {
+  color: var(--fg);
+}
+
+.heat-tip-list {
+  list-style: none;
+  margin: .3rem 0 0;
+  padding: .4rem 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+
+/* Une transaction : nom et montant, puis type · catégorie.
+   Le filet de gauche distingue les types : bleu plein pour un revenu,
+   gris pour une dépense, pointillé pour investissements et transferts. */
+.heat-tx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .75rem;
+  padding-left: .45rem;
+  border-left: 2px solid var(--border-strong);
+}
+
+.heat-tx-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.heat-tx-amount {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.heat-tx-type {
+  grid-column: 1 / -1;
+  font-size: .7rem;
+  color: var(--fg-faint);
+}
+
+.heat-tx[data-type="revenu"] { border-left-color: var(--active); }
+.heat-tx[data-type="revenu"] .heat-tx-amount {
+  color: var(--active);
+  font-weight: 600;
+}
+
+.heat-tx[data-type="investissement"],
+.heat-tx[data-type="transfert"] { border-left-style: dashed; }
+.heat-tx[data-type="investissement"] .heat-tx-amount,
+.heat-tx[data-type="transfert"] .heat-tx-amount { color: var(--fg-muted); }

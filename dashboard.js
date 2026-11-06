@@ -1341,6 +1341,354 @@ donutSvg.addEventListener('pointerdown', handleDonutPointer);
 donutSvg.addEventListener('pointerleave', () => hideTip(donutTip));
 
 /* ---------------------------------------------------------
+   Calendrier des dépenses (heatmap)
+   --------------------------------------------------------- */
+
+/*
+ * Une case par jour sur les 12 derniers mois, quel que soit le filtre de
+ * période : une colonne par semaine, une ligne par jour (lundi en haut).
+ * L'intensité ne tient compte que des dépenses, loyer exclu. Les nuances
+ * suivent les quartiles des jours dépensiers, pour qu'un seul gros jour
+ * n'écrase pas tous les autres. Lecture seule : rien n'est enregistré.
+ */
+
+const heatSvg    = $('#heat');
+const heatDaysSvg = $('#heatDays');
+const heatBody   = $('#heatBody');
+const heatScroll = $('#heatScroll');
+const heatTip    = $('#heatTip');
+const heatLegend = $('#heatLegend');
+
+/** Catégorie de dépense exclue de l'intensité, comparée sans casse ni espaces. */
+const HEAT_RENT_CATEGORY = 'loyer';
+
+/** Initiales des jours, du lundi au dimanche. */
+const HEAT_WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+/** Géométrie, en pixels : pas d'une case (case + espace), bornes et marges. */
+const HEAT_GAP = 3;
+const HEAT_STEP_MIN = 15;   // en deçà, le calendrier défile plutôt que de rétrécir
+const HEAT_STEP_MAX = 19;
+const HEAT_LABEL_W = 20;    // colonne des initiales de jours
+const HEAT_HEAD_H = 18;     // ligne des noms de mois
+
+const heatDateFormatter = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+/** Jour ISO -> { total, rent, score, txs } pour les 12 derniers mois. */
+let heatDays = new Map();
+
+/** Seuils entre les nuances 1|2, 2|3 et 3|4 ; vide s'il n'y a aucun jour dépensier. */
+let heatThresholds = [];
+
+/** Case dont la bulle est affichée, pour éviter de la reconstruire à chaque mouvement. */
+let heatActive = null;
+
+function isRentCategory(category) {
+  return String(category ?? '').trim().toLowerCase() === HEAT_RENT_CATEGORY;
+}
+
+/** Percentile « au rang le plus proche » d'une liste triée par ordre croissant. */
+function quantile(sorted, p) {
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+/** Premier et dernier jour affichés : les 12 mois qui finissent aujourd'hui. */
+function heatRange() {
+  const end = todayISO();
+  const d = new Date(`${end}T00:00:00`);
+  d.setFullYear(d.getFullYear() - 1);
+  d.setDate(d.getDate() + 1);
+  return { start: toISO(d.getFullYear(), d.getMonth(), d.getDate()), end };
+}
+
+/** Regroupe les transactions par jour et calcule les seuils des nuances. */
+function buildHeatData(start, end) {
+  const days = new Map();
+
+  for (const tx of transactions) {
+    if (tx.date < start || tx.date > end) continue;
+
+    let day = days.get(tx.date);
+    if (!day) {
+      day = { total: 0, rent: 0, score: 0, txs: [] };
+      days.set(tx.date, day);
+    }
+
+    day.txs.push(tx);
+    if (tx.type === 'depense') {
+      day.total += tx.amount;
+      if (isRentCategory(tx.category)) day.rent += tx.amount;
+    }
+  }
+
+  for (const day of days.values()) {
+    day.score = day.total - day.rent;   // seul ce montant fonce la case
+    day.txs.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+  }
+
+  const scores = [...days.values()]
+    .map((day) => day.score)
+    .filter((score) => score > 0.005)
+    .sort((a, b) => a - b);
+
+  heatThresholds = scores.length ? [0.25, 0.5, 0.75].map((p) => quantile(scores, p)) : [];
+  heatDays = days;
+}
+
+/** Nuance d'une case : 0 (aucune dépense hors loyer) à 4 (quart le plus dépensier). */
+function heatLevel(score) {
+  if (!(score > 0.005) || !heatThresholds.length) return 0;
+  const [q1, q2, q3] = heatThresholds;
+  if (score <= q1) return 1;
+  if (score <= q2) return 2;
+  if (score <= q3) return 3;
+  return 4;
+}
+
+/** Légende « Moins … Plus » ; chaque nuance rappelle sa fourchette au survol. */
+function renderHeatLegend() {
+  const [q1, q2, q3] = heatThresholds;
+  const ranges = heatThresholds.length
+    ? [
+      'Aucune dépense (hors loyer)',
+      `Jusqu’à ${formatMoney(q1)}`,
+      `${formatMoney(q1)} – ${formatMoney(q2)}`,
+      `${formatMoney(q2)} – ${formatMoney(q3)}`,
+      `Plus de ${formatMoney(q3)}`,
+    ]
+    : ['Aucune dépense (hors loyer)', '', '', '', ''];
+
+  const swatches = ranges.map((range, level) => {
+    const swatch = el('span', 'heat-swatch');
+    swatch.dataset.level = String(level);
+    if (range) swatch.title = range;
+    return swatch;
+  });
+
+  heatLegend.replaceChildren(
+    el('span', 'heat-legend-label', 'Moins'),
+    ...swatches,
+    el('span', 'heat-legend-label', 'Plus'),
+  );
+}
+
+function renderHeatmap() {
+  hideHeatTip();
+
+  const { start, end } = heatRange();
+  buildHeatData(start, end);
+
+  const firstMonday = mondayOf(start);
+  const lastMonday = mondayOf(end);
+  const weekMs = 7 * 24 * 3600 * 1000;
+  const weeks = Math.round(
+    (new Date(`${lastMonday}T00:00:00`) - new Date(`${firstMonday}T00:00:00`)) / weekMs,
+  ) + 1;
+
+  /* -- Géométrie : remplit la carte sur ordinateur, défile sur téléphone -- */
+  const available = heatScroll.clientWidth || 0;
+  heatLastWidth = available;
+  const step = Math.min(
+    HEAT_STEP_MAX,
+    Math.max(HEAT_STEP_MIN, Math.floor((available - HEAT_GAP) / weeks)),
+  );
+  const cell = step - HEAT_GAP;
+  const width = weeks * step - HEAT_GAP;
+  const height = HEAT_HEAD_H + 7 * step - HEAT_GAP;
+  const pad = HEAT_GAP;   // marge pour le contour du jour, qui déborde de sa case
+
+  heatSvg.setAttribute('viewBox', `${-pad} 0 ${width + 2 * pad} ${height + pad}`);
+  heatSvg.setAttribute('width', width + 2 * pad);
+  heatSvg.setAttribute('height', height + pad);
+  heatSvg.replaceChildren();
+
+  /* -- Initiales des jours, dans leur propre colonne fixe -- */
+  heatDaysSvg.setAttribute('viewBox', `0 0 ${HEAT_LABEL_W} ${height + pad}`);
+  heatDaysSvg.setAttribute('width', HEAT_LABEL_W);
+  heatDaysSvg.setAttribute('height', height + pad);
+  heatDaysSvg.replaceChildren();
+
+  HEAT_WEEKDAYS.forEach((label, row) => {
+    const text = svgEl('text', {
+      x: 0,
+      y: HEAT_HEAD_H + row * step + cell / 2,
+      'dominant-baseline': 'central',
+      class: 'heat-axis-label',
+    });
+    text.textContent = label;
+    heatDaysSvg.appendChild(text);
+  });
+
+  /* -- Cases -- */
+  const cellLayer = svgEl('g');
+  const monthLabels = [];
+  let todayCell = null;
+
+  for (let col = 0; col < weeks; col++) {
+    const monday = shiftDays(firstMonday, col * 7);
+    const x = col * step;
+
+    for (let row = 0; row < 7; row++) {
+      const iso = shiftDays(monday, row);
+      if (iso < start || iso > end) continue;   // avant la période, ou jour futur
+
+      // Nom du mois au-dessus de la colonne qui le commence (et de la première).
+      if (iso.endsWith('-01') || !monthLabels.length) {
+        monthLabels.push({ col, month: Number(iso.slice(5, 7)) - 1 });
+      }
+
+      const day = heatDays.get(iso);
+      const rect = svgEl('rect', {
+        x,
+        y: HEAT_HEAD_H + row * step,
+        width: cell,
+        height: cell,
+        rx: 2.5,
+        class: 'heat-cell',
+      });
+      rect.dataset.day = iso;
+      rect.dataset.level = String(heatLevel(day?.score ?? 0));
+      cellLayer.appendChild(rect);
+
+      if (iso === end) todayCell = { x, y: HEAT_HEAD_H + row * step };
+    }
+  }
+
+  heatSvg.appendChild(cellLayer);
+
+  /* -- Noms des mois ; le mois de départ s'efface s'il est trop court pour son nom -- */
+  monthLabels.forEach((label, index) => {
+    const next = monthLabels[index + 1];
+    if (index === 0 && next && next.col - label.col < 3) return;
+
+    const text = svgEl('text', {
+      x: label.col * step,
+      y: HEAT_HEAD_H - 6,
+      class: 'heat-axis-label',
+    });
+    text.textContent = MONTHS[label.month];
+    heatSvg.appendChild(text);
+  });
+
+  /* -- Contour d'aujourd'hui, dessiné par-dessus, hors de la case -- */
+  if (todayCell) {
+    heatSvg.appendChild(svgEl('rect', {
+      x: todayCell.x - 2,
+      y: todayCell.y - 2,
+      width: cell + 4,
+      height: cell + 4,
+      rx: 4,
+      class: 'heat-today',
+    }));
+  }
+
+  renderHeatLegend();
+
+  // Sur téléphone, on arrive sur les semaines les plus récentes (à droite).
+  heatScroll.scrollLeft = heatScroll.scrollWidth;
+}
+
+/* -- Bulle d'info du calendrier -- */
+
+/** Date complète : « mardi 4 novembre 2026 », avec le « 1er » d'usage. */
+function heatDateLabel(iso) {
+  const date = new Date(`${iso}T00:00:00`);
+  const text = heatDateFormatter.format(date);
+  return date.getDate() === 1 ? text.replace(/ 1 /, ' 1er ') : text;
+}
+
+function fillHeatTip(iso) {
+  const day = heatDays.get(iso);
+  const total = day?.total ?? 0;
+
+  const totalText = day?.rent > 0
+    ? `Dépensé : ${formatMoney(total)} (dont loyer ${formatMoney(day.rent)})`
+    : `Dépensé : ${formatMoney(total)}`;
+
+  heatTip.replaceChildren(
+    el('strong', null, heatDateLabel(iso)),
+    el('span', 'tip-row heat-tip-total', totalText),
+  );
+
+  if (!day || !day.txs.length) {
+    heatTip.appendChild(el('span', 'tip-row', 'Aucune transaction'));
+    return;
+  }
+
+  const list = el('ul', 'heat-tip-list');
+  for (const tx of day.txs) {
+    const sign = SIGNS[tx.type] > 0 ? '+' : SIGNS[tx.type] < 0 ? '−' : '';
+    const item = el('li', 'heat-tx');
+    item.dataset.type = tx.type;
+    item.append(
+      el('span', 'heat-tx-name', tx.name),
+      el('span', 'heat-tx-amount', `${sign}${formatMoney(tx.amount)}`),
+      el('span', 'heat-tx-type', `${TYPES[tx.type] ?? tx.type} · ${tx.category}`),
+    );
+    list.appendChild(item);
+  }
+  heatTip.appendChild(list);
+}
+
+/** Affiche la bulle au-dessus de la case (ou dessous, si la place manque). */
+function showHeatTip(cell) {
+  heatActive = cell;
+  fillHeatTip(cell.dataset.day);
+
+  const box = cell.getBoundingClientRect();
+  placeTip(heatTip, heatBody, { clientX: box.left + box.width / 2, clientY: box.top });
+}
+
+function hideHeatTip() {
+  heatActive = null;
+  hideTip(heatTip);
+}
+
+// Souris : la bulle suit le survol et disparaît en quittant le calendrier.
+heatSvg.addEventListener('pointermove', (event) => {
+  if (event.pointerType === 'touch') return;
+  const cell = event.target.closest('[data-day]');
+  if (cell && cell !== heatActive) showHeatTip(cell);
+});
+
+heatSvg.addEventListener('pointerleave', (event) => {
+  if (event.pointerType !== 'touch') hideHeatTip();
+});
+
+// Toucher (et clic) : ouvre la bulle de la case.
+// « click » ne se déclenche pas après un glissement : faire défiler n'ouvre rien.
+heatSvg.addEventListener('click', (event) => {
+  const cell = event.target.closest('[data-day]');
+  if (cell) showHeatTip(cell);
+});
+
+// Un toucher (ou clic) ailleurs que sur une case ferme la bulle.
+document.addEventListener('pointerdown', (event) => {
+  if (heatActive && !event.target.closest?.('#heat [data-day]')) hideHeatTip();
+});
+
+// La bulle est placée d'après la case : elle se ferme si le calendrier défile.
+heatScroll.addEventListener('scroll', () => {
+  if (heatActive) hideHeatTip();
+}, { passive: true });
+
+// La taille des cases dépend de la largeur de la carte. Sur téléphone, la barre
+// d'adresse déclenche des « resize » sans changer la largeur : on les ignore.
+let heatResizeTimer = null;
+let heatLastWidth = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(heatResizeTimer);
+  heatResizeTimer = setTimeout(() => {
+    if (heatScroll.clientWidth !== heatLastWidth) renderHeatmap();
+  }, 150);
+});
+
+/* ---------------------------------------------------------
    Rendu global
    --------------------------------------------------------- */
 
@@ -1382,3 +1730,6 @@ timeFilter = createTimeFilter($('#timeBar'), {
 });
 
 render();
+
+// Le calendrier ignore le filtre de période : dessiné une fois, hors de render().
+renderHeatmap();

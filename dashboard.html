@@ -72,6 +72,30 @@
     <p class="viz-empty" id="sankeyEmpty" hidden>Aucun flux sur la période sélectionnée.</p>
   </section>
 
+  <!-- ============ Calendrier des dépenses ============ -->
+  <!-- Toujours les 12 derniers mois : indépendant du sélecteur de période. -->
+  <section class="card viz-card" aria-label="Calendrier des dépenses">
+    <div class="viz-head">
+      <h2>Calendrier</h2>
+      <p class="viz-note">Dépenses par jour sur les 12 derniers mois, loyer exclu de l’intensité · survolez ou touchez une case</p>
+    </div>
+
+    <!-- La bulle reste hors de la zone qui défile, pour ne jamais être rognée -->
+    <div class="viz-body heat-body" id="heatBody">
+      <div class="heat-frame">
+        <!-- Initiales des jours : fixes à gauche, hors de la zone qui défile -->
+        <svg id="heatDays" class="heat-days" aria-hidden="true"></svg>
+        <div class="heat-scroll" id="heatScroll">
+          <svg id="heat" class="heat-svg" role="img" aria-label="Calendrier des dépenses quotidiennes des 12 derniers mois"></svg>
+        </div>
+      </div>
+      <div class="tip heat-tip" id="heatTip" hidden></div>
+    </div>
+
+    <!-- Légende, construite par dashboard.js -->
+    <div class="heat-legend" id="heatLegend" aria-hidden="true"></div>
+  </section>
+
   <!-- ============ Graphique multi-courbes ============ -->
   <section class="card viz-card" aria-label="Évolution hebdomadaire">
     <div class="viz-head">
