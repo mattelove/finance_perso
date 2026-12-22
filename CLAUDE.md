@@ -14,8 +14,8 @@ App web personnelle de suivi des dépenses, avec un seul utilisateur. Réponds e
 |---|---|
 | `login.html`, `login.js` | Connexion |
 | `index.html`, `script.js` | Page Transactions |
-| `dashboard.html`, `dashboard.js` | Dashboard : indicateurs, Sankey, courbes, calendrier |
-| `comptes.html`, `comptes.js` | Comptes courant et épargne |
+| `dashboard.html`, `dashboard.js` | Dashboard : indicateurs, Sankey, calendrier, courbes, répartition du patrimoine |
+| `comptes.html`, `comptes.js` | Comptes courant et épargne, investissements, patrimoine total |
 | `store.js` | Chargement et enregistrement des données |
 | `shared.js` | Types, catégories par défaut, formats, calculs communs |
 | `time-filter.js` | Filtre de période |
