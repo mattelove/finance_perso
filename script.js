@@ -1324,7 +1324,7 @@ function buildCell(tx, field) {
     // Dépense remboursée : montant d'origine barré, puis montant réellement supporté.
     cell.append(
       el('s', 'tx-amount-gross', formatAmount(tx.amount, tx.type)),
-      el('span', 'tx-amount-net', formatAmount(netAmount(tx, transactions), tx.type)),
+      el('span', 'tx-amount-net', formatAmount(netFlows(transactions).get(tx.id).expense, tx.type)),
     );
   } else {
     cell.textContent = CELL_TEXT[field](tx);
@@ -1515,6 +1515,8 @@ function renderRow(tx) {
   if (isRefund(tx, transactions)) {
     const target = transactions.find((item) => item.id === tx.linkedExpenseId);
     meta.appendChild(el('span', 'badge badge-link', `→ lié à ${target.name}`));
+  } else if (needsLink(tx, transactions)) {
+    meta.appendChild(el('span', 'badge badge-link', 'à relier'));
   }
 
   main.append(nameEl, meta);
@@ -1542,8 +1544,8 @@ function renderRow(tx) {
 
 /** Met à jour les totaux du bandeau, sur les lignes retenues par les filtres actifs. */
 function renderStats(rows) {
-  // Dépenses nettes, et remboursements exclus des revenus pour ne pas compter deux fois.
-  const { income, expense, invest } = totalsFor(rows, transactions);
+  // Remboursements déduits de leur dépense, cherchés dans toutes les transactions.
+  const { income, expense, invest } = totalsFor(rows, netFlows(transactions));
   const outgoing = expense + invest;
 
   const balance = income - outgoing;

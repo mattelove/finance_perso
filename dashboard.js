@@ -238,6 +238,8 @@ function buildWeekly() {
 
   let cursor = mondayOf(start);
 
+  const flows = netFlows(transactions);
+
   // Garde-fou : on ne dessine jamais plus de cinq ans de points.
   while (cursor <= end && out.length < 260) {
     const last = shiftDays(cursor, 6);
@@ -247,7 +249,7 @@ function buildWeekly() {
         (tx) => tx.date >= cursor && tx.date <= last && timeFilter.matches(tx.date),
       );
 
-      const { income: revenu, expense: depense, invest: investissement } = totalsFor(rows, transactions);
+      const { income: revenu, expense: depense, invest: investissement } = totalsFor(rows, flows);
       const epargne = revenu - depense;
 
       out.push({
@@ -284,8 +286,8 @@ function renderKpis() {
   const rows = filtered();
   const end = periodEnd();
 
-  // Dépenses nettes des remboursements, qui ne comptent donc pas dans les revenus.
-  const { income, expense, invest } = totalsFor(rows, transactions);
+  // Dépenses nettes des remboursements ; seul leur excédent compte en revenu.
+  const { income, expense, invest } = totalsFor(rows, netFlows(transactions));
 
   $('#kpiIncome').textContent  = formatMoney(income);
   $('#kpiExpense').textContent = formatMoney(expense);
@@ -382,14 +384,15 @@ function buildFlowModel(rows) {
   const incomeTotals = new Map();
   const expenseTotals = new Map();
   const investTotals = new Map();
+  const flows = netFlows(transactions);
 
   for (const tx of rows) {
     if (tx.type === 'revenu') {
-      // Un remboursement ne rentre pas comme revenu : il réduit sa dépense.
-      if (isRefund(tx, transactions)) continue;
-      incomeTotals.set(tx.category, (incomeTotals.get(tx.category) ?? 0) + tx.amount);
+      // Un remboursement réduit sa dépense : seul un excédent rentre comme revenu.
+      const { income } = flows.get(tx.id);
+      if (income > 0) incomeTotals.set(tx.category, (incomeTotals.get(tx.category) ?? 0) + income);
     } else if (tx.type === 'depense') {
-      const net = netAmount(tx, transactions);
+      const net = flows.get(tx.id).expense;
       if (net > 0) expenseTotals.set(tx.category, (expenseTotals.get(tx.category) ?? 0) + net);
     } else if (tx.type === 'investissement') {
       investTotals.set(tx.category, (investTotals.get(tx.category) ?? 0) + tx.amount);
@@ -1347,7 +1350,7 @@ donutSvg.addEventListener('pointerleave', () => hideTip(donutTip));
 /*
  * Une case par jour sur les 12 derniers mois, quel que soit le filtre de
  * période : une colonne par semaine, une ligne par jour (lundi en haut).
- * L'intensité ne tient compte que des dépenses, loyer exclu. Les nuances
+ * L'intensité ne tient compte que des dépenses nettes, loyer exclu. Les nuances
  * suivent les quartiles des jours dépensiers, pour qu'un seul gros jour
  * n'écrase pas tous les autres. Lecture seule : rien n'est enregistré.
  */
@@ -1409,6 +1412,7 @@ function heatRange() {
 /** Regroupe les transactions par jour et calcule les seuils des nuances. */
 function buildHeatData(start, end) {
   const days = new Map();
+  const flows = netFlows(transactions);
 
   for (const tx of transactions) {
     if (tx.date < start || tx.date > end) continue;
@@ -1421,8 +1425,9 @@ function buildHeatData(start, end) {
 
     day.txs.push(tx);
     if (tx.type === 'depense') {
-      day.total += tx.amount;
-      if (isRentCategory(tx.category)) day.rent += tx.amount;
+      const net = flows.get(tx.id).expense;
+      day.total += net;
+      if (isRentCategory(tx.category)) day.rent += net;
     }
   }
 

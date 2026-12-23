@@ -216,6 +216,7 @@ function saveCategories(map) {
 /*
  * Un revenu peut porter un champ optionnel `linkedExpenseId` pointant vers une
  * dépense : il la rembourse au lieu de compter comme un revenu à part entière.
+ * Le calcul est fait par netFlows(), utilisée par toutes les pages.
  * Le champ est absent par défaut, donc les données antérieures restent valides.
  */
 
@@ -236,13 +237,59 @@ function refundsFor(expenseId, list, exceptId = null) {
   }, 0);
 }
 
+/** Catégorie des revenus qui sont des remboursements, comparée sans casse ni espaces. */
+const REFUND_CATEGORY = 'remboursement';
+
+/** Vrai si un remboursement n'est relié à aucune dépense, ou à une dépense introuvable. */
+function needsLink(tx, list) {
+  return tx.type === 'revenu'
+    && String(tx.category ?? '').trim().toLowerCase() === REFUND_CATEGORY
+    && !isRefund(tx, list);
+}
+
+/** Arrondit au centime, pour qu'une soustraction ne laisse pas de résidu infime. */
+function roundCents(value) {
+  return Math.round(value * 100) / 100;
+}
+
 /**
- * Montant réellement supporté pour une dépense : montant d'origine moins les
- * remboursements qui lui sont liés. Les autres types renvoient leur montant brut.
+ * Règle unique des remboursements : ce que chaque transaction compte réellement
+ * comme dépense et comme revenu. Les montants d'origine ne sont pas modifiés.
+ * - Une dépense compte pour son montant moins ses remboursements, à sa propre
+ *   date et dans sa propre catégorie.
+ * - Un remboursement relié compte pour 0, sauf l'excédent une fois la dépense
+ *   épuisée : il devient un revenu à la date du remboursement. Les remboursements
+ *   sont déduits par ordre de date, l'excédent revient donc aux derniers.
+ * - Un remboursement sans dépense trouvée reste un revenu ordinaire.
+ * @param {Array} all  TOUTES les transactions, pas seulement celles de la période :
+ *                     un remboursement peut arriver un autre mois que sa dépense
+ * @returns {Map<string, {income: number, expense: number}>} par id de transaction
  */
-function netAmount(tx, list) {
-  if (tx.type !== 'depense') return tx.amount;
-  return Math.max(0, tx.amount - refundsFor(tx.id, list));
+function netFlows(all) {
+  const flows = new Map();
+
+  for (const tx of all) {
+    flows.set(tx.id, {
+      income: tx.type === 'revenu' ? tx.amount : 0,
+      expense: tx.type === 'depense' ? tx.amount : 0,
+    });
+  }
+
+  const refunds = all
+    .filter((tx) => tx.linkedExpenseId && isRefund(tx, all))
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      return (a.createdAt ?? 0) - (b.createdAt ?? 0);
+    });
+
+  for (const refund of refunds) {
+    const target = flows.get(refund.linkedExpenseId);
+    const deducted = Math.min(refund.amount, target.expense);
+    target.expense = roundCents(target.expense - deducted);
+    flows.get(refund.id).income = roundCents(refund.amount - deducted);
+  }
+
+  return flows;
 }
 
 /** Vrai si la dépense porte au moins un remboursement. */
@@ -252,23 +299,19 @@ function hasRefunds(tx, list) {
 
 /**
  * Totaux d'une période, remboursements appliqués.
- * Les revenus liés ne sont pas comptés séparément : ils réduisent leur dépense.
  * @param {Array} rows  transactions de la période
- * @param {Array} all   ensemble des transactions, pour retrouver les liens
+ * @param {Map} flows   résultat de netFlows() sur l'ensemble des transactions
  */
-function totalsFor(rows, all) {
+function totalsFor(rows, flows) {
   let income = 0;
   let expense = 0;
   let invest = 0;
 
   for (const tx of rows) {
-    if (tx.type === 'revenu') {
-      if (!isRefund(tx, all)) income += tx.amount;
-    } else if (tx.type === 'depense') {
-      expense += netAmount(tx, all);
-    } else if (tx.type === 'investissement') {
-      invest += tx.amount;
-    }
+    const flow = flows.get(tx.id);
+    income += flow.income;
+    expense += flow.expense;
+    if (tx.type === 'investissement') invest += tx.amount;
   }
 
   return { income, expense, invest };
@@ -320,14 +363,12 @@ function saveAccounts(start) {
  * Effet d'une transaction sur les deux comptes.
  * Dépense, revenu et investissement passent par le compte courant ; seul le
  * transfert touche l'épargne, dans le sens indiqué.
+ * Montants d'origine, remboursements compris : un solde reflète l'argent
+ * réellement reçu et dépensé, à sa vraie date.
  */
-function accountDelta(tx, list) {
-  if (tx.type === 'revenu') {
-    // Un remboursement ne crédite rien : il réduit sa dépense, déjà comptée en net.
-    return isRefund(tx, list) ? { courant: 0, epargne: 0 } : { courant: tx.amount, epargne: 0 };
-  }
-
-  if (tx.type === 'depense') return { courant: -netAmount(tx, list), epargne: 0 };
+function accountDelta(tx) {
+  if (tx.type === 'revenu') return { courant: tx.amount, epargne: 0 };
+  if (tx.type === 'depense') return { courant: -tx.amount, epargne: 0 };
 
   // L'argent investi sort du compte courant vers un actif suivi à part.
   if (tx.type === 'investissement') return { courant: -tx.amount, epargne: 0 };
@@ -344,8 +385,6 @@ function accountDelta(tx, list) {
  * @param {string|null} iso  date de fin incluse, ou null pour tout prendre
  */
 function balancesAt(list, start, iso = null) {
-  // On borne d'abord la liste : un remboursement postérieur ne doit pas alléger
-  // rétroactivement une dépense déjà passée à cette date.
   const scope = iso ? list.filter((tx) => tx.date <= iso) : list;
 
   let courant = start.courant;
@@ -353,7 +392,7 @@ function balancesAt(list, start, iso = null) {
   let investments = 0;
 
   for (const tx of scope) {
-    const delta = accountDelta(tx, scope);
+    const delta = accountDelta(tx);
     courant += delta.courant;
     epargne += delta.epargne;
     if (tx.type === 'investissement') investments += tx.amount;
