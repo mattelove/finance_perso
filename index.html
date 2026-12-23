@@ -6,7 +6,7 @@
   <title>Transactions — Finances</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="page-tx">
 
   <!-- ============ Navigation ============ -->
   <nav class="nav" aria-label="Navigation principale">
@@ -21,131 +21,111 @@
     </button>
   </nav>
 
-  <!-- ============ En-tête de page ============ -->
-  <header class="page-header">
-    <div>
-      <p class="eyebrow">Finances personnelles</p>
+  <!-- Deux moitiés : chiffres à gauche, liste à droite. Empilées sur écran étroit. -->
+  <main class="tx-layout">
+
+    <!-- ============ Moitié gauche : titre, actions, chiffres ============ -->
+    <section class="tx-side" aria-label="Résumé">
       <h1>Transactions</h1>
-    </div>
-    <div class="header-actions">
-      <button type="button" class="btn btn-ghost" id="exportBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
-        </svg>
-        Exporter
-      </button>
 
-      <button type="button" class="btn btn-ghost" id="importBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-          <path d="M12 15V3m0 0L8 7m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
-        </svg>
-        Importer
-      </button>
+      <div class="tx-actions">
+        <button type="button" class="btn-quiet" id="openFormBtn">Ajouter</button>
+        <button type="button" class="btn-quiet" id="exportBtn">Exporter</button>
 
-      <!-- Déclenché par le bouton ci-dessus, jamais affiché -->
-      <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <!-- Actions moins fréquentes, rangées dans un menu -->
+        <div class="menu" id="moreMenu">
+          <button type="button" class="btn-quiet btn-more" id="moreBtn"
+                  aria-label="Autres actions" aria-expanded="false" aria-controls="moreList">…</button>
+          <div class="menu-list" id="moreList" hidden>
+            <button type="button" class="menu-item" id="importBtn">Importer</button>
+            <button type="button" class="menu-item" id="pasteBtn">Importer via du code</button>
+            <button type="button" class="menu-item" id="openCatsBtn">Modifier les catégories</button>
+          </div>
+        </div>
 
-      <!-- Import additif : colle un bloc JSON, sans passer par un fichier -->
-      <button type="button" class="btn btn-ghost" id="pasteBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-          <path d="m8 7-5 5 5 5m8-10 5 5-5 5"/>
-        </svg>
-        + Importer des transactions via du code
-      </button>
-
-      <button type="button" class="btn btn-ghost" id="openCatsBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-          <path d="M4 6h16M4 12h16M4 18h10"/>
-        </svg>
-        Modifier les catégories
-      </button>
-
-      <button type="button" class="btn btn-primary" id="openFormBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-        Ajouter une transaction
-      </button>
-    </div>
-  </header>
-
-  <!-- Retour d'import/export : erreur de validation ou confirmation de succès -->
-  <p class="form-error page-notice" id="ioNotice" hidden></p>
-
-  <!-- ============ Résumé rapide (calculé à partir de la liste) ============ -->
-  <section class="stats" aria-label="Résumé">
-    <article class="card stat">
-      <p class="stat-label">Solde</p>
-      <p class="stat-value" id="statBalance">0,00 €</p>
-    </article>
-    <article class="card stat">
-      <p class="stat-label">Revenus</p>
-      <p class="stat-value" id="statIncome">0,00 €</p>
-    </article>
-    <article class="card stat">
-      <p class="stat-label">Dépenses</p>
-      <p class="stat-value" id="statExpense">0,00 €</p>
-    </article>
-    <article class="card stat">
-      <p class="stat-label">Opérations</p>
-      <p class="stat-value" id="statCount">0</p>
-    </article>
-  </section>
-
-  <!-- ============ Liste des transactions ============ -->
-  <section class="card list-card" aria-label="Liste des transactions">
-    <div class="list-head">
-      <h2>Historique</h2>
-      <!-- Filtre par type, purement visuel côté client -->
-      <div class="filters" id="filters" role="group" aria-label="Filtrer par type">
-        <button type="button" class="chip is-active" data-filter="all">Tout</button>
-        <button type="button" class="chip" data-filter="depense">Dépenses</button>
-        <button type="button" class="chip" data-filter="revenu">Revenus</button>
-        <button type="button" class="chip" data-filter="investissement">Investissements</button>
-        <button type="button" class="chip" data-filter="transfert">Transferts</button>
+        <!-- Déclenché par « Importer », jamais affiché -->
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
 
-      <!-- Filtre par catégorie : chip + popover, contenu construit par script.js -->
-      <div class="cat-filter" id="catFilter">
-        <button type="button" class="chip chip-cats" id="catFilterBtn"
-                aria-haspopup="dialog" aria-expanded="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon icon-sm">
-            <path d="M3 5h18M6 12h12M10 19h4"/>
-          </svg>
-          <span>Catégories</span>
-          <span class="chip-count" id="catFilterCount" hidden></span>
-        </button>
+      <!-- Retour d'import/export : erreur de validation ou confirmation de succès -->
+      <p class="form-error page-notice" id="ioNotice" role="status" hidden></p>
 
-        <div class="popover popover-right card" id="catFilterPop"
-             role="dialog" aria-label="Filtrer par catégorie" hidden>
-          <div class="cat-filter-head">
-            <p class="cat-filter-title">Filtrer par catégorie</p>
-            <button type="button" class="btn-link" id="catFilterClear">Tout effacer</button>
+      <!-- Chiffres de la période choisie ; le patrimoine est toujours celui du jour -->
+      <dl class="figures">
+        <div class="figure">
+          <dt>Revenus</dt>
+          <dd id="statIncome">0,00 €</dd>
+        </div>
+        <div class="figure">
+          <dt>Dépenses</dt>
+          <dd id="statExpense">0,00 €</dd>
+        </div>
+        <div class="figure">
+          <dt>Solde</dt>
+          <dd id="statBalance">0,00 €</dd>
+        </div>
+        <div class="figure">
+          <dt>Dépense moyenne par jour <span class="figure-note">hors loyer</span></dt>
+          <dd id="statDaily">—</dd>
+        </div>
+        <div class="figure">
+          <dt>Patrimoine <span class="figure-note">aujourd’hui</span></dt>
+          <dd id="statWealth">0,00 €</dd>
+        </div>
+      </dl>
+    </section>
+
+    <!-- ============ Moitié droite : période et liste ============ -->
+    <section class="tx-content" aria-label="Liste des transactions">
+      <!-- Barre de filtre temporel, construite par time-filter.js -->
+      <div id="timeBar"></div>
+
+      <div class="list-tools">
+        <span id="statCount" aria-live="polite">0 opération</span>
+
+        <!-- Filtres par type et par catégorie : ils ne modifient que la liste -->
+        <div class="cat-filter" id="catFilter">
+          <button type="button" class="btn-quiet" id="catFilterBtn"
+                  aria-haspopup="dialog" aria-expanded="false">
+            <span>Filtrer</span>
+            <span class="chip-count" id="catFilterCount" hidden></span>
+          </button>
+
+          <div class="popover popover-right card" id="catFilterPop"
+               role="dialog" aria-label="Filtrer la liste" hidden>
+            <div class="cat-filter-head">
+              <p class="cat-filter-title">Filtrer la liste</p>
+              <button type="button" class="btn-link" id="catFilterClear">Tout effacer</button>
+            </div>
+
+            <p class="cat-filter-label">Type</p>
+            <div class="filters" id="filters" role="group" aria-label="Filtrer par type">
+              <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">Tout</button>
+              <button type="button" class="chip" data-filter="depense" aria-pressed="false">Dépenses</button>
+              <button type="button" class="chip" data-filter="revenu" aria-pressed="false">Revenus</button>
+              <button type="button" class="chip" data-filter="investissement" aria-pressed="false">Investissements</button>
+              <button type="button" class="chip" data-filter="transfert" aria-pressed="false">Transferts</button>
+            </div>
+
+            <p class="cat-filter-title cat-filter-subtitle">Catégories</p>
+            <!-- Un groupe par type, reconstruit à chaque ouverture -->
+            <div class="cat-filter-groups" id="catFilterGroups"></div>
+
+            <p class="cat-filter-hint">Aucune sélection = toutes les catégories.</p>
           </div>
-
-          <!-- Un groupe par type, reconstruit à chaque ouverture -->
-          <div class="cat-filter-groups" id="catFilterGroups"></div>
-
-          <p class="cat-filter-hint">Aucune sélection = toutes les catégories.</p>
         </div>
       </div>
-    </div>
 
-    <!-- Barre de filtre temporel, construite par time-filter.js -->
-    <div id="timeBar"></div>
+      <!-- Rempli dynamiquement par script.js -->
+      <ul class="tx-list" id="txList"></ul>
 
-    <!-- Rempli dynamiquement par script.js -->
-    <ul class="tx-list" id="txList"></ul>
-
-    <!-- Affiché quand la liste (filtrée) est vide -->
-    <div class="empty" id="emptyState" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true" class="empty-icon">
-        <path d="M3 7h18M3 12h18M3 17h10"/>
-      </svg>
-      <p class="empty-title">Aucune transaction</p>
-      <p class="empty-text">Ajoutez votre première opération pour commencer le suivi.</p>
-    </div>
-  </section>
+      <!-- Affiché quand la liste (filtrée) est vide -->
+      <div class="empty" id="emptyState" hidden>
+        <p class="empty-title">Aucune transaction</p>
+        <p class="empty-text">Rien pour cette période ou ces filtres.</p>
+      </div>
+    </section>
+  </main>
 
   <!-- ============ Modal : formulaire d'ajout ============ -->
   <div class="modal" id="modal" hidden>

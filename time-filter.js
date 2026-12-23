@@ -15,6 +15,8 @@
  * @param {object}      options
  * @param {Function}    options.getTransactions  renvoie la liste courante des transactions
  * @param {Function}    options.onChange         appelé à chaque changement de filtre
+ * @param {'month'}     [options.initial]        démarre sur le mois en cours ; sans cette
+ *                                               option, aucune période n'est choisie au départ
  * @returns {{ matches: Function, months: Function, year: Function, rangeBounds: Function }}
  */
 function createTimeFilter(root, options) {
@@ -33,6 +35,12 @@ function createTimeFilter(root, options) {
   /** Vrai dès que l'utilisateur change l'année lui-même : l'année filtre alors
       même si aucun mois n'est sélectionné. */
   let yearTouched = false;
+
+  if (options.initial === 'month') {
+    const now = new Date();
+    activeYear = now.getFullYear();
+    selectedMonths.add(now.getMonth());
+  }
 
   /** Période exacte. Active seulement quand les deux bornes sont posées. */
   let range = { start: null, end: null };

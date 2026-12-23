@@ -215,17 +215,6 @@ p { margin: 0; }
 /* ---------------------------------------------------------
    Liste : en-tête + filtres
    --------------------------------------------------------- */
-.list-card { padding: var(--pad-card); }
-
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
-}
-
 .filters {
   display: flex;
   gap: .4rem;
@@ -483,7 +472,7 @@ p { margin: 0; }
 
 .tx {
   display: grid;
-  grid-template-columns: 38px 1fr auto;
+  grid-template-columns: minmax(0, 1fr) 6.5rem 7.5rem 2rem;
   align-items: center;
   gap: .85rem;
   padding: .85rem .6rem;
@@ -494,24 +483,6 @@ p { margin: 0; }
 }
 .tx:last-child { border-bottom: none; }
 .tx:hover { background: var(--surface-alt); }
-
-/* Pastille de type : niveaux de gris, pas de couleur vive */
-.tx-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: .75rem;
-  font-weight: 600;
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  color: var(--fg-muted);
-}
-.tx-mark[data-type="revenu"]         { background: var(--active); border-color: var(--active); color: var(--on-active); }
-.tx-mark[data-type="depense"]        { background: #fff; border-color: var(--border-strong); color: var(--fg); }
-.tx-mark[data-type="investissement"] { background: #ebebee; border-color: var(--border-strong); color: var(--fg); }
-.tx-mark[data-type="transfert"]      { background: repeating-linear-gradient(45deg, #fff 0 4px, #ececef 4px 8px); border-color: var(--border-strong); color: var(--fg-muted); }
 
 .tx-main { min-width: 0; }
 
@@ -541,16 +512,6 @@ p { margin: 0; }
   font-size: .72rem;
   letter-spacing: .01em;
 }
-.badge-type[data-type="revenu"] { background: var(--active); border-color: var(--active); color: var(--on-active); }
-
-.dot { color: var(--border-strong); }
-
-.tx-right {
-  display: flex;
-  align-items: center;
-  gap: .25rem;
-}
-
 .tx-amount {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -559,20 +520,6 @@ p { margin: 0; }
 .tx-amount.is-negative { color: var(--fg); }
 .tx-amount.is-positive { color: var(--fg); }
 .tx-amount.is-neutral  { color: var(--fg-muted); }
-
-/* Boutons dupliquer/supprimer : révélés au survol sur desktop, toujours visibles au tactile */
-.tx-action {
-  width: 30px;
-  height: 30px;
-  opacity: 0;
-  transition: opacity .18s ease;
-}
-.tx:hover .tx-action,
-.tx-action:focus-visible { opacity: 1; }
-
-@media (hover: none) {
-  .tx-action { opacity: 1; }
-}
 
 /* ---------------------------------------------------------
    État vide
@@ -791,8 +738,6 @@ body.no-scroll { overflow: hidden; }
     border-radius: var(--r-xl);
     padding: 1.75rem;
   }
-
-  .tx { padding: .95rem .75rem; }
 }
 
 /* ---------------------------------------------------------
@@ -1078,14 +1023,6 @@ body.no-scroll { overflow: hidden; }
    Export / import JSON
    ========================================================= */
 
-/* Groupe de boutons de l'en-tête : passe à la ligne en petit écran */
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  flex-wrap: wrap;
-}
-
 /* Message d'import/export : reprend .form-error, repositionné hors modal */
 .page-notice {
   margin: 0 0 1.25rem;
@@ -1234,10 +1171,6 @@ body.no-scroll { overflow: hidden; }
   border-color: var(--border-strong);
   color: var(--fg);
 }
-
-/* Le badge de type garde son fond, on n'ajoute que l'affordance au survol */
-.badge.tx-chip { transition: border-color .18s ease, background .18s ease; }
-.badge.tx-chip:hover { border-color: var(--fg-muted); }
 
 /* Le montant reste aligné à droite et hérite de la taille de la ligne */
 .tx-amount.tx-chip {
@@ -1761,12 +1694,6 @@ body.no-scroll { overflow: hidden; }
   width: min(340px, calc(100vw - 2.5rem));
 }
 
-.chip-cats {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-}
-
 /* Compteur de catégories retenues, dans la chip d'ouverture */
 .chip-count {
   display: inline-flex;
@@ -2083,3 +2010,235 @@ html[data-auth="pending"] body > :not(.nav):not(.cloud-banner) { visibility: hid
 .heat-tx[data-type="transfert"] { border-left-style: dashed; }
 .heat-tx[data-type="investissement"] .heat-tx-amount,
 .heat-tx[data-type="transfert"] .heat-tx-amount { color: var(--fg-muted); }
+
+/* =========================================================
+   Page Transactions
+   Tout est limité à .page-tx : les autres pages ne sont pas concernées.
+   Fond blanc, aucun cadre : l'espace et la typographie séparent les zones.
+   ========================================================= */
+
+.page-tx {
+  max-width: none;
+  padding-inline: clamp(1.25rem, 4vw, 4.5rem);
+  background: var(--surface);
+}
+
+/* -- Navigation : du texte, sans pastille -- */
+.page-tx .nav { gap: 1.25rem; margin-bottom: 3rem; }
+.page-tx .nav-link { padding: .35rem 0; border-radius: var(--r-sm); }
+.page-tx .nav-link:hover { background: none; }
+.page-tx .nav-link.is-current { background: none; color: var(--fg); font-weight: 600; }
+
+/* -- Deux moitiés, empilées sur écran étroit -- */
+.tx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+}
+
+@media (min-width: 1100px) {
+  .tx-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(3rem, 7vw, 8rem);
+    align-items: start;
+  }
+}
+
+/* -- Boutons discrets et menus « … » -- */
+.btn-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .3rem .55rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: .9rem;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.btn-quiet:hover,
+.btn-quiet[aria-expanded="true"] { background: var(--bg); color: var(--fg); }
+
+.btn-more { justify-content: center; min-width: 2rem; letter-spacing: .05em; }
+
+.tx-actions {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  margin: .9rem 0 0 -.55rem;   /* aligne le texte du premier bouton sur le titre */
+}
+
+.page-tx .page-notice { margin: 1rem 0 0; }
+.page-tx .page-notice.is-ok { padding: 0; border: 0; background: none; }
+
+.menu,
+.tx-menu { position: relative; }
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + .25rem);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 12.5rem;
+  padding: .3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.menu-list[hidden] { display: none; }
+.menu-list-right { left: auto; right: 0; min-width: 10.5rem; }
+
+.menu-item {
+  padding: .45rem .6rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: .875rem;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover { background: var(--bg); }
+
+/* -- Chiffres : une ligne chacun -- */
+.figures { margin: 2.75rem 0 0; }
+
+.figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 30rem;
+  padding: .55rem 0;
+}
+.figure dt { color: var(--fg-muted); }
+.figure dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.figure dd.is-alert { color: var(--accent); }
+.figure-note { margin-left: .25rem; font-size: .8rem; color: var(--fg-faint); }
+
+/* -- Sélecteur de période : mêmes options, sans contours -- */
+.page-tx .time-bar { margin-bottom: 1.75rem; }
+.page-tx .time-top { margin-left: -.55rem; }
+
+.tx-content .chip {
+  padding: .3rem .55rem;
+  border-color: transparent;
+  border-radius: var(--r-sm);
+  background: none;
+}
+.tx-content .chip:hover { background: var(--bg); }
+.tx-content .chip.is-active,
+.tx-content .chip.is-on {
+  background: var(--color-lace-cap);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.page-tx .time-main { flex-wrap: wrap; justify-content: space-between; }
+/* Deux rangées de six mois, ou une seule quand la largeur le permet */
+.page-tx .month-chips {
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  flex: none;
+  gap: .1rem;
+  margin-left: -.55rem;
+  overflow: visible;
+}
+@media (min-width: 1400px) {
+  .page-tx .month-chips { grid-template-columns: repeat(12, auto); margin-left: -.35rem; }
+  .page-tx .month-chips .chip { padding-inline: .35rem; }
+}
+.page-tx .year-picker { border: 0; background: none; }
+
+/* -- Nombre d'opérations et filtres -- */
+.list-tools {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .35rem;
+  font-size: .85rem;
+  color: var(--fg-muted);
+}
+.list-tools .btn-quiet { font-size: inherit; }
+.list-tools .popover-right { left: 0; right: auto; }
+.list-tools .chip-count { background: var(--color-lace-cap); color: var(--fg); }
+.list-tools .filters { flex-wrap: wrap; gap: .15rem; margin: 0; padding: 0; overflow: visible; }
+.cat-filter-subtitle { margin: 1rem 0 .5rem; }
+
+/* -- Lignes : nom et catégorie, date, montant, menu -- */
+.page-tx .tx {
+  gap: .75rem;
+  padding: .7rem 0;
+  border-radius: 0;
+  animation-fill-mode: backwards;   /* « both » ferait passer le menu d'une ligne sous la suivante */
+}
+.page-tx .tx:hover { background: none; }
+
+.page-tx .tx-meta { gap: 0; margin-top: .05rem; min-width: 0; }
+.page-tx .tx-category { margin-left: -.35rem; }   /* aligne la catégorie sous le nom */
+.page-tx .tx-chip-text { border-radius: var(--r-sm); }
+
+.tx-note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-note:not(.is-link)::before { content: "· "; }
+
+.page-tx .tx-date { justify-self: end; font-size: .85rem; color: var(--fg-muted); white-space: nowrap; padding-right: .25rem; }
+.page-tx .tx-edit-date { justify-self: end; }
+.page-tx .tx-amount,
+.page-tx .tx-edit-amount { justify-self: end; }
+
+/* Dépense remboursée : montant d'origine barré, en petit au-dessus du montant net */
+.page-tx .tx-amount { text-align: right; }
+.page-tx .tx-amount-gross { display: block; margin: 0; font-size: .78rem; }
+
+/* « … » de ligne : au survol sur ordinateur, toujours visible au tactile */
+.tx-menu .btn-more { opacity: 0; }
+.tx:hover .btn-more,
+.tx-menu .btn-more:focus-visible,
+.tx-menu .btn-more[aria-expanded="true"] { opacity: 1; }
+
+@media (hover: none) {
+  .tx-menu .btn-more { opacity: 1; }
+}
+
+/* Téléphone : la date passe sous le montant */
+@media (max-width: 560px) {
+  .page-tx .nav { gap: 1rem; margin-bottom: 2rem; }
+
+  /* Menus calés sur la marge de gauche, pour ne pas sortir de l'écran */
+  .tx-actions,
+  .list-tools { position: relative; }
+  .menu,
+  .list-tools .cat-filter { position: static; }
+  .menu > .menu-list { left: .55rem; }
+
+  .page-tx .tx {
+    grid-template-columns: minmax(0, 1fr) auto 2rem;
+    gap: 0 .5rem;
+  }
+  .page-tx .tx-main { grid-row: 1 / 3; }
+  .page-tx .tx > :is(.tx-amount, .tx-edit-amount) { grid-area: 1 / 2; }
+  .page-tx .tx > :is(.tx-date, .tx-edit-date) { grid-area: 2 / 2; }
+  .page-tx .tx-menu { grid-area: 1 / 3 / 3 / 4; }
+
+  /* En dessous de 16 px, iOS zoome sur le champ touché */
+  .page-tx .tx-edit { font-size: 16px; }
+}

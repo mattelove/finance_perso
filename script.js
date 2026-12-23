@@ -81,6 +81,10 @@ const catFilterGroups = $('#catFilterGroups');
 const catFilterCount  = $('#catFilterCount');
 const catFilterClear  = $('#catFilterClear');
 
+const moreMenu = $('#moreMenu');
+const moreBtn  = $('#moreBtn');
+const moreList = $('#moreList');
+
 const openCatsBtn  = $('#openCatsBtn');
 const catsModal    = $('#catsModal');
 const catTabs      = $('#catTabs');
@@ -97,6 +101,9 @@ let pendingLink = null;
 
 /** Tolérance sur les comparaisons de montants, pour absorber les flottants. */
 const EPSILON = 0.005;
+
+/** Catégorie exclue de la dépense moyenne par jour, comparée sans casse ni espaces. */
+const RENT_CATEGORY = 'loyer';
 
 /* ---------------------------------------------------------
    Utilitaires locaux
@@ -367,6 +374,21 @@ function handleSubmit(event) {
   closeModal();
 }
 
+/** Demande confirmation avant de supprimer : l'opération est définitive. */
+function confirmDelete(tx) {
+  const refunds = hasRefunds(tx, transactions)
+    ? ' Les remboursements qui lui sont reliés redeviendront des revenus ordinaires.'
+    : '';
+
+  askConfirm({
+    title: 'Supprimer cette transaction ?',
+    text: `« ${tx.name} », ${formatAmount(tx.amount, tx.type)}, le ${formatDate(tx.date)}. `
+      + `Cette suppression est définitive.${refunds}`,
+    okLabel: 'Supprimer',
+    onConfirm: () => deleteTransaction(tx.id),
+  });
+}
+
 /** Supprime une transaction par son identifiant. */
 function deleteTransaction(id) {
   transactions = transactions.filter((tx) => tx.id !== id);
@@ -413,7 +435,7 @@ const REQUIRED_FIELDS = ['type', 'name', 'amount', 'category', 'date'];
 /** Masque automatiquement le message de succès au bout de quelques secondes. */
 let noticeTimer = null;
 
-/** Affiche un retour d'import/export sous l'en-tête. */
+/** Affiche un retour d'import/export sous les boutons. */
 function showNotice(message, isError = false) {
   clearTimeout(noticeTimer);
 
@@ -928,11 +950,12 @@ function closePaste() {
 }
 
 /* ---------------------------------------------------------
-   Filtre par catégorie
+   Filtres de la liste : type et catégories
    --------------------------------------------------------- */
 
 /*
- * Troisième filtre de la liste, qui se combine en ET avec le type et la période.
+ * Les deux filtres se combinent en ET avec la période. Ils ne modifient que la
+ * liste et son nombre d'opérations, jamais les chiffres de gauche.
  * Une sélection vide ne filtre rien : c'est l'état par défaut.
  * Les clés portent le type en préfixe, car un même libellé (« Autre ») existe
  * dans plusieurs types sans désigner la même chose.
@@ -1005,11 +1028,19 @@ function renderCatFilter() {
   catFilterGroups.replaceChildren(fragment);
 }
 
-/** Reflète le nombre de catégories retenues sur la chip d'ouverture. */
-function syncCatFilterButton() {
-  const count = activeCategories.size;
+/** Reflète le type choisi sur ses chips. */
+function syncTypeFilter() {
+  for (const chip of filtersBar.querySelectorAll('.chip')) {
+    const active = chip.dataset.filter === activeFilter;
+    chip.classList.toggle('is-active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  }
+}
 
-  catFilterBtn.classList.toggle('is-active', count > 0);
+/** Affiche le nombre de filtres actifs (type et catégories) à côté de « Filtrer ». */
+function syncCatFilterButton() {
+  const count = activeCategories.size + (activeFilter === 'all' ? 0 : 1);
+
   catFilterCount.hidden = count === 0;
   catFilterCount.textContent = String(count);
 }
@@ -1280,7 +1311,6 @@ function closeCats() {
 
 /** Libellés affichés par les étiquettes éditables. */
 const CELL_TEXT = {
-  type: (tx) => TYPES[tx.type] ?? tx.type,
   category: (tx) => tx.category,
   date: (tx) => formatDate(tx.date),
   amount: (tx) => formatAmount(tx.amount, tx.type),
@@ -1288,7 +1318,6 @@ const CELL_TEXT = {
 
 /** Intitulé d'accessibilité de chaque champ éditable. */
 const CELL_LABEL = {
-  type: 'Modifier le type',
   category: 'Modifier la catégorie',
   date: 'Modifier la date',
   amount: 'Modifier le montant',
@@ -1308,12 +1337,9 @@ function categoryForType(type, current) {
 function buildCell(tx, field) {
   const sign = SIGNS[tx.type];
 
-  // Le montant garde sa classe de signe ; les méta reprennent leur style d'origine.
   const className = field === 'amount'
     ? `tx-amount tx-chip ${sign > 0 ? 'is-positive' : sign < 0 ? 'is-negative' : 'is-neutral'}`
-    : field === 'type'
-      ? 'badge badge-type tx-chip'
-      : 'tx-chip tx-chip-text';
+    : `tx-chip tx-chip-text tx-${field}`;
 
   const cell = el('button', className);
   cell.type = 'button';
@@ -1329,9 +1355,6 @@ function buildCell(tx, field) {
   } else {
     cell.textContent = CELL_TEXT[field](tx);
   }
-
-  // Le badge de type porte sa couleur via data-type.
-  if (field === 'type') cell.dataset.type = tx.type;
 
   return cell;
 }
@@ -1433,6 +1456,11 @@ function applyEditValue(tx, field, raw) {
  * @param {boolean} commit       false pour annuler (Échap)
  */
 function closeEdit(control, commit) {
+  // Retirer le contrôle lui fait perdre le focus, ce qui rappelle cette fonction :
+  // sans ce garde-fou, Échap pourrait enregistrer la valeur qu'il devait annuler.
+  if (control.dataset.closing) return;
+  control.dataset.closing = 'true';
+
   const row = control.closest('.tx');
   const tx = transactions.find((item) => item.id === row?.dataset.id);
   const field = control.dataset.editField;
@@ -1442,6 +1470,8 @@ function closeEdit(control, commit) {
   if (commit && applyEditValue(tx, field, control.value)) {
     saveTransactions(transactions);
     render();   // la ligne peut changer de place, ou sortir des filtres actifs
+  } else if (field === 'type') {
+    control.remove();   // le type n'a pas d'étiquette dans la ligne : rien à restaurer
   } else {
     // Rien à enregistrer : simple retour à l'affichage, sans redessiner la liste.
     control.replaceWith(buildCell(tx, field));
@@ -1472,6 +1502,69 @@ function startEdit(cell) {
   if (field === 'amount') control.select();
 }
 
+/** Ouvre le choix du type, demandé depuis le menu de la ligne. */
+function startTypeEdit(row, tx) {
+  closeOpenEdit();
+
+  const control = buildControl(tx, 'type');
+  control.setAttribute('aria-label', `Modifier le type de ${tx.name}`);
+  row.querySelector('.tx-meta').prepend(control);
+  control.focus();
+}
+
+/* ---------------------------------------------------------
+   Menus « … »
+   --------------------------------------------------------- */
+
+/** Menu de l'en-tête : import, import par code, catégories. */
+function toggleMoreMenu(open) {
+  moreList.hidden = !open;
+  moreBtn.setAttribute('aria-expanded', String(open));
+}
+
+/** Bouton « … » de la ligne dont le menu est ouvert, ou null. */
+let openRowBtn = null;
+
+function closeRowMenu() {
+  if (!openRowBtn) return;
+
+  openRowBtn.setAttribute('aria-expanded', 'false');
+  openRowBtn.parentElement.querySelector('.menu-list')?.remove();
+  openRowBtn = null;
+}
+
+/** Ouvre le menu d'une ligne ; il n'existe dans la page que le temps de son ouverture. */
+function openRowMenu(button) {
+  closeRowMenu();
+
+  const list = el('div', 'menu-list menu-list-right');
+  for (const [action, label] of [['duplicate', 'Dupliquer'], ['type', 'Modifier le type'], ['delete', 'Supprimer']]) {
+    const item = el('button', 'menu-item', label);
+    item.type = 'button';
+    item.dataset.rowAction = action;
+    list.appendChild(item);
+  }
+
+  button.after(list);
+  button.setAttribute('aria-expanded', 'true');
+  openRowBtn = button;
+}
+
+/** Exécute une action du menu de ligne. */
+function runRowAction(action, row) {
+  const button = openRowBtn;
+  closeRowMenu();
+  button?.focus();   // le focus y reviendra à la fermeture d'une fenêtre
+
+  const tx = transactions.find((item) => item.id === row.dataset.id);
+  if (!tx) return;
+
+  // La copie est une nouvelle transaction : l'originale n'est pas touchée.
+  if (action === 'duplicate') openModal(tx);
+  else if (action === 'type') startTypeEdit(row, tx);
+  else if (action === 'delete') confirmDelete(tx);
+}
+
 /* ---------------------------------------------------------
    Rendu
    --------------------------------------------------------- */
@@ -1484,88 +1577,116 @@ function sorted() {
   });
 }
 
-/** Construit l'élément <li> d'une transaction. */
+/** Précisions affichées en gris après la catégorie. */
+function rowNotes(tx) {
+  if (tx.type === 'investissement') return [el('span', 'tx-note', 'Investissement')];
+
+  // Sens du transfert, pour lever l'ambiguïté sur le compte crédité.
+  if (tx.type === 'transfert') return [el('span', 'tx-note', TRANSFER_DIRECTIONS[transferDirection(tx)])];
+
+  if (isRefund(tx, transactions)) {
+    const target = transactions.find((item) => item.id === tx.linkedExpenseId);
+    return [el('span', 'tx-note is-link', `→ lié à ${target.name}`)];
+  }
+  return needsLink(tx, transactions) ? [el('span', 'tx-note', 'à relier')] : [];
+}
+
+/** Construit l'élément <li> d'une transaction : nom et catégorie, date, montant, menu. */
 function renderRow(tx) {
   const li = el('li', 'tx');
   li.dataset.id = tx.id;
 
-  // Pastille de type
-  const mark = el('span', 'tx-mark', TYPE_INITIALS[tx.type] ?? '?');
-  mark.dataset.type = tx.type;
-  mark.setAttribute('aria-hidden', 'true');
-
-  // Bloc central : nom + méta (type, catégorie, date)
   const main = el('div', 'tx-main');
-
   const nameEl = el('p', 'tx-name', tx.name);   // textContent : pas d'injection HTML possible
-  const meta = el('p', 'tx-meta');
+  nameEl.title = tx.name;
 
-  const dot = el('span', 'dot', '•');
-  dot.setAttribute('aria-hidden', 'true');
-
-  // Type, catégorie et date sont des étiquettes éditables au clic.
-  meta.append(buildCell(tx, 'type'), buildCell(tx, 'category'), dot, buildCell(tx, 'date'));
-
-  // Sens du transfert, pour lever l'ambiguïté sur le compte crédité.
-  if (tx.type === 'transfert') {
-    meta.appendChild(el('span', 'badge badge-link', TRANSFER_DIRECTIONS[transferDirection(tx)]));
-  }
-
-  // Indication discrète du remboursement, non éditable.
-  if (isRefund(tx, transactions)) {
-    const target = transactions.find((item) => item.id === tx.linkedExpenseId);
-    meta.appendChild(el('span', 'badge badge-link', `→ lié à ${target.name}`));
-  } else if (needsLink(tx, transactions)) {
-    meta.appendChild(el('span', 'badge badge-link', 'à relier'));
-  }
-
+  const meta = el('div', 'tx-meta');
+  meta.append(buildCell(tx, 'category'), ...rowNotes(tx));
   main.append(nameEl, meta);
 
-  // Bloc droit : montant (éditable) + actions
-  const right = el('div', 'tx-right');
-  const amountEl = buildCell(tx, 'amount');
+  const menu = el('div', 'tx-menu');
+  const more = el('button', 'btn-quiet btn-more', '…');
+  more.type = 'button';
+  more.dataset.rowMenu = '';
+  more.setAttribute('aria-expanded', 'false');
+  more.setAttribute('aria-label', `Actions pour ${tx.name}`);
+  menu.appendChild(more);
 
-  const duplicate = el('button', 'btn-icon tx-action');
-  duplicate.type = 'button';
-  duplicate.dataset.duplicate = tx.id;
-  duplicate.setAttribute('aria-label', `Dupliquer ${tx.name}`);
-  duplicate.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
-
-  const del = el('button', 'btn-icon tx-action');
-  del.type = 'button';
-  del.dataset.delete = tx.id;
-  del.setAttribute('aria-label', `Supprimer ${tx.name}`);
-  del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
-
-  right.append(amountEl, duplicate, del);
-  li.append(mark, main, right);
+  li.append(main, buildCell(tx, 'date'), buildCell(tx, 'amount'), menu);
   return li;
 }
 
-/** Met à jour les totaux du bandeau, sur les lignes retenues par les filtres actifs. */
+/** Nombre de jours entre deux dates ISO, bornes comprises (0 si la fin précède le début). */
+function daysBetween(start, end) {
+  // En UTC, un changement d'heure ne fausse pas le compte.
+  return Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1);
+}
+
+/**
+ * Nombre de jours de la période choisie, sans dépasser aujourd'hui.
+ * Plusieurs mois : somme de leurs jours. Aucune période : depuis la première transaction.
+ */
+function elapsedDays(today) {
+  const upToToday = (start, end) => daysBetween(start, end < today ? end : today);
+
+  const range = timeFilter.rangeBounds();
+  if (range) return upToToday(range.start, range.end);
+
+  const { value: year, touched } = timeFilter.year();
+  const months = timeFilter.months();
+  if (months.length) {
+    return months.reduce((total, month) => total + upToToday(toISO(year, month, 1), endOfMonth(year, month)), 0);
+  }
+
+  if (touched) return upToToday(toISO(year, 0, 1), toISO(year, 11, 31));
+
+  const first = transactions.reduce((min, tx) => (tx.date < min ? tx.date : min), today);
+  return transactions.length ? daysBetween(first, today) : 0;
+}
+
+/** Dépense moyenne par jour écoulé, remboursements déduits et hors loyer ; null si aucun jour écoulé. */
+function dailyAverage(rows, flows) {
+  const today = todayISO();
+  const days = elapsedDays(today);
+  if (!days) return null;
+
+  const counted = rows.filter(
+    (tx) => tx.date <= today && String(tx.category ?? '').trim().toLowerCase() !== RENT_CATEGORY,
+  );
+  return totalsFor(counted, flows).expense / days;
+}
+
+/** Met à jour les chiffres de gauche, sur toutes les transactions de la période. */
 function renderStats(rows) {
   // Remboursements déduits de leur dépense, cherchés dans toutes les transactions.
-  const { income, expense, invest } = totalsFor(rows, netFlows(transactions));
-  const outgoing = expense + invest;
+  const flows = netFlows(transactions);
+  const { income, expense } = totalsFor(rows, flows);
 
-  const balance = income - outgoing;
+  // Investissements et transferts n'entrent pas dans le solde. Le « || 0 » évite « -0,00 € ».
+  const balance = roundCents(income - expense) || 0;
+  const daily = dailyAverage(rows, flows);
+
+  // Toujours le patrimoine du jour, quelle que soit la période choisie.
+  const { patrimoine } = balancesAt(transactions, startBalances, todayISO());
 
   $('#statIncome').textContent  = formatMoney(income);
-  $('#statExpense').textContent = formatMoney(outgoing);
+  $('#statExpense').textContent = formatMoney(expense);
   $('#statBalance').textContent = formatMoney(balance);
-  $('#statCount').textContent   = String(rows.length);
+  $('#statDaily').textContent   = daily === null ? '—' : formatMoney(daily);
+  $('#statWealth').textContent  = formatMoney(patrimoine);
 
   // Accent chaud réservé au solde négatif, le seul état à signaler ici.
   $('#statBalance').classList.toggle('is-alert', balance < 0);
 }
 
-/** Redessine la liste et les statistiques. */
+/** Redessine la liste et les chiffres. */
 function render() {
-  // Type, période et catégorie se combinent en ET logique.
-  const rows = sorted().filter(
-    (tx) => (activeFilter === 'all' || tx.type === activeFilter)
-      && timeFilter.matches(tx.date)
-      && matchesCategory(tx),
+  closeRowMenu();
+
+  // Les chiffres suivent la période seule ; la liste applique en plus le type et la catégorie.
+  const inPeriod = sorted().filter((tx) => timeFilter.matches(tx.date));
+  const rows = inPeriod.filter(
+    (tx) => (activeFilter === 'all' || tx.type === activeFilter) && matchesCategory(tx),
   );
 
   // On construit hors du DOM puis on remplace en une fois (un seul reflow).
@@ -1574,15 +1695,34 @@ function render() {
 
   txList.replaceChildren(fragment);
   emptyState.hidden = rows.length > 0;
+  $('#statCount').textContent = `${rows.length} opération${rows.length > 1 ? 's' : ''}`;
 
-  renderStats(rows);
+  renderStats(inPeriod);
 }
 
 /* ---------------------------------------------------------
    Événements
    --------------------------------------------------------- */
 
-openFormBtn.addEventListener('click', openModal);
+// Sans argument : openModal() prendrait l'événement du clic pour une transaction à dupliquer.
+openFormBtn.addEventListener('click', () => openModal());
+
+// Menu « … » de l'en-tête.
+moreBtn.addEventListener('click', () => toggleMoreMenu(moreList.hidden));
+
+// En phase de capture : le menu est refermé et le focus rendu au bouton avant
+// que l'action choisie n'ouvre sa fenêtre.
+moreList.addEventListener('click', (event) => {
+  if (!event.target.closest('.menu-item')) return;
+  toggleMoreMenu(false);
+  moreBtn.focus();
+}, true);
+
+// Clic en dehors : referme les menus ouverts.
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#moreMenu')) toggleMoreMenu(false);
+  if (!event.target.closest('.tx-menu')) closeRowMenu();
+});
 
 // Le type pilote les catégories disponibles et l'affichage du bloc de liaison.
 typeSelect.addEventListener('change', () => {
@@ -1741,23 +1881,23 @@ document.addEventListener('keydown', (event) => {
   closeCats();
   closePaste();
   closeCatFilter();
+  toggleMoreMenu(false);
+  closeRowMenu();
 });
 
 // Actions de ligne (délégation : la liste est redessinée à chaque rendu).
 txList.addEventListener('click', (event) => {
-  const remove = event.target.closest('[data-delete]');
-  if (remove) return deleteTransaction(remove.dataset.delete);
-
-  const duplicate = event.target.closest('[data-duplicate]');
-  if (duplicate) {
-    // Ouvre le formulaire pré-rempli ; la validation créera bien une nouvelle
-    // transaction, l'originale n'est pas touchée.
-    const source = transactions.find((tx) => tx.id === duplicate.dataset.duplicate);
-    if (source) openModal(source);
+  const more = event.target.closest('[data-row-menu]');
+  if (more) {
+    if (more === openRowBtn) closeRowMenu();
+    else openRowMenu(more);
     return;
   }
 
-  // Étiquette éditable : type, catégorie, date ou montant.
+  const item = event.target.closest('[data-row-action]');
+  if (item) return runRowAction(item.dataset.rowAction, item.closest('.tx'));
+
+  // Étiquette éditable : catégorie, date ou montant.
   const cell = event.target.closest('[data-edit]');
   if (cell) startEdit(cell);
 });
@@ -1791,7 +1931,7 @@ txList.addEventListener('keydown', (event) => {
   }
 });
 
-/* -- Filtre par catégorie -- */
+/* -- Filtres de la liste -- */
 catFilterBtn.addEventListener('click', () => {
   if (catFilterPop.hidden) openCatFilter();
   else closeCatFilter();
@@ -1815,9 +1955,11 @@ catFilterGroups.addEventListener('click', (event) => {
 });
 
 catFilterClear.addEventListener('click', () => {
-  if (!activeCategories.size) return;
+  if (!activeCategories.size && activeFilter === 'all') return;
 
+  activeFilter = 'all';
   activeCategories.clear();
+  syncTypeFilter();
   renderCatFilter();
   syncCatFilterButton();
   render();
@@ -1836,9 +1978,8 @@ filtersBar.addEventListener('click', (event) => {
   if (!chip) return;
 
   activeFilter = chip.dataset.filter;
-  for (const node of filtersBar.querySelectorAll('.chip')) {
-    node.classList.toggle('is-active', node === chip);
-  }
+  syncTypeFilter();
+  syncCatFilterButton();
   render();
 });
 
@@ -1855,6 +1996,7 @@ refreshTypeFields();
 timeFilter = createTimeFilter($('#timeBar'), {
   getTransactions: () => transactions,
   onChange: render,
+  initial: 'month',
 });
 
 render();
