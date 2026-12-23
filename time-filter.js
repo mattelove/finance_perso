@@ -269,6 +269,7 @@ function createTimeFilter(root, options) {
     if (hasRange()) selectedMonths.clear();
 
     renderCalendar();
+    if (hasRange()) closePopover();
     commit();
   }
 
@@ -372,7 +373,9 @@ function createTimeFilter(root, options) {
   // Fermeture au clic en dehors, comme la modal d'ajout.
   document.addEventListener('click', (event) => {
     if (precisePop.hidden) return;
-    if (event.target.closest('.precise')) return;   // clic sur le bouton ou dans le popover
+    // Clic sur le bouton ou dans le popover. On lit le trajet du clic, car le jour cliqué
+    // a pu être retiré de la page par le redessin de la grille.
+    if (event.composedPath().includes(precisePop.parentElement)) return;
     closePopover();
   });
 
