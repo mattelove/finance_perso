@@ -27,15 +27,11 @@
   --accent:    var(--color-kimchi);
   --on-accent: var(--color-midnight-blue);       /* texte sur Kimchi, 5,3:1 */
 
-  /* ---- Séries de données ----
-     Quatre bleus plus l'accent ; combinés aux pointillés existants, ils
-     distinguent les huit courbes sans multiplier les teintes. */
+  /* ---- Données ---- */
   --chart-1: var(--color-dark-royalty);
   --chart-2: var(--color-deep-sea);
   --chart-3: var(--color-deep-sea-soft);
   --chart-4: var(--color-midnight-blue);
-  --chart-5: var(--color-kimchi);
-  --chart-6: #9AA0CF;                            /* bleu pâle, parts résiduelles */
 
   /* Couleurs */
   --bg: var(--color-anti-flash-white);   /* fond de page */
@@ -129,31 +125,13 @@ p { margin: 0; }
   box-shadow: var(--shadow-sm);
 }
 
-/* ---------------------------------------------------------
-   Bandeau de statistiques
-   --------------------------------------------------------- */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: .75rem;
-  margin-bottom: 1.25rem;
-}
-
-.stat { padding: 1rem 1.1rem; }
-
+/* Petit intitulé en capitales, au-dessus d'une valeur mise en avant */
 .stat-label {
   font-size: .75rem;
   text-transform: uppercase;
   letter-spacing: .08em;
   color: var(--fg-faint);
   margin-bottom: .3rem;
-}
-
-.stat-value {
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -.02em;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------------------------------------
@@ -728,8 +706,6 @@ body.no-scroll { overflow: hidden; }
 
   :root { --pad-card: 1.5rem; }
 
-  .stats { grid-template-columns: repeat(4, 1fr); gap: 1rem; }
-
   h1 { font-size: 2rem; }
 
   .modal { align-items: center; padding: 2rem 1rem; }
@@ -785,27 +761,6 @@ body.no-scroll { overflow: hidden; }
 }
 .period-card .time-bar { margin-bottom: 0; }
 
-/* Ligne d'appoint sous la valeur d'un indicateur */
-.stat-note {
-  margin-top: .2rem;
-  font-size: .72rem;
-  color: var(--fg-faint);
-}
-
-/* -- Cartes de visualisation -- */
-.viz-card {
-  padding: var(--pad-card);
-  margin-bottom: 1.25rem;
-}
-
-.viz-head { margin-bottom: 1rem; }
-
-.viz-note {
-  margin-top: .2rem;
-  font-size: .8rem;
-  color: var(--fg-faint);
-}
-
 /* Conteneur positionné : sert d'ancrage aux infobulles */
 .viz-body {
   position: relative;
@@ -814,13 +769,12 @@ body.no-scroll { overflow: hidden; }
 .viz-body svg { display: block; width: 100%; }
 
 .viz-empty {
-  padding: 2.5rem 1rem;
-  text-align: center;
+  padding: 1rem 0;
   font-size: .875rem;
   color: var(--fg-muted);
 }
 
-/* -- Infobulle commune au Sankey et au graphique -- */
+/* -- Infobulle commune au Sankey, à la courbe et au calendrier -- */
 .tip {
   position: absolute;
   z-index: 20;
@@ -903,13 +857,13 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* `--sankey-fit` est posée sur le SVG par le JS : elle réduit d'un bloc toutes
-   les tailles de texte quand la carte est trop étroite pour la taille nominale. */
+   les tailles de texte quand la place manque pour la taille nominale. */
 .flow-label {
   font-family: inherit;
   /* Posés au-dessus des rubans, les libellés intercepteraient le pointeur et
      rogneraient la zone de survol des flux fins, qu'ils recouvrent justement. */
   pointer-events: none;
-  font-size: calc(10.5px * var(--sankey-fit, 1));
+  font-size: calc(12.5px * var(--sankey-fit, 1));
   font-weight: 500;
   fill: var(--fg);
   /* Les libellés se superposent aux rubans : un liseré de la couleur du fond
@@ -921,47 +875,17 @@ body.no-scroll { overflow: hidden; }
 }
 
 .flow-label.is-center {
-  font-size: calc(11px * var(--sankey-fit, 1));
+  font-size: calc(12.5px * var(--sankey-fit, 1));
   font-weight: 600;
 }
 
 .flow-amount {
-  font-size: calc(9.5px * var(--sankey-fit, 1));
+  font-size: calc(11.5px * var(--sankey-fit, 1));
   font-weight: 400;
-  fill: var(--fg-faint);
+  fill: var(--fg-muted);
 }
 
-/* Flux fin : son épaisseur ne dit plus grand-chose, c'est le libellé qui porte
-   l'information. On lui rend donc un montant en pleine lisibilité. */
-.flow-label.is-thin .flow-amount { fill: var(--fg-muted); }
-
-/* -- Graphique multi-courbes -- */
-.series-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
-  margin-bottom: 1.1rem;
-}
-
-.chip-serie {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-}
-
-/* Aperçu du trait de la courbe, dans la chip */
-.swatch {
-  width: 16px;
-  height: 4px;
-  flex: none;
-  overflow: visible;
-}
-.swatch line {
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
+/* -- Courbe de dépense moyenne par jour -- */
 .grid {
   stroke: var(--border);
   stroke-width: 1;
@@ -975,49 +899,23 @@ body.no-scroll { overflow: hidden; }
 
 .axis-label {
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   fill: var(--fg-faint);
   font-variant-numeric: tabular-nums;
 }
 
-/* Couleur de série, partagée par la courbe, ses points et sa chip.
-   Quatre bleus plus l'accent ; les pointillés existants lèvent les doublons. */
-[data-serie="depense"]        { --serie-color: var(--chart-2); }
-[data-serie="revenu"]         { --serie-color: var(--chart-1); }
-[data-serie="patrimoine"]     { --serie-color: var(--chart-5); }
-[data-serie="epargne"]        { --serie-color: var(--chart-4); }
-[data-serie="investissement"] { --serie-color: var(--chart-3); }
-[data-serie="tauxEpargne"]    { --serie-color: var(--chart-1); }
-[data-serie="tauxConso"]      { --serie-color: var(--chart-2); }
-[data-serie="tauxInvest"]     { --serie-color: var(--chart-4); }
+.curve-svg { touch-action: pan-y; }
 
-.serie-line {
+.curve-line {
   fill: none;
-  stroke: var(--serie-color);
-  stroke-width: 1.9;
+  stroke: var(--chart-2);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.serie-dot {
-  fill: var(--serie-color);
-  stroke: var(--surface);
-  stroke-width: 1.5;
-}
-
-/* Une chip active prend la couleur de la courbe qu'elle représente. */
-.chip-serie.is-active {
-  background: var(--serie-color);
-  border-color: var(--serie-color);
-  color: var(--on-active);
-}
-
-/* Kimchi est trop clair pour du texte blanc : on y pose le bleu foncé. */
-.chip-serie[data-serie="patrimoine"].is-active { color: var(--on-accent); }
-
-/* Le trait d'aperçu garde la couleur de la série tant que la chip est inactive. */
-.chip-serie .swatch line { stroke: var(--serie-color); }
-.chip-serie.is-active .swatch line { stroke: currentColor; }
+.curve-dot { fill: var(--chart-2); }
+.curve-dot.is-marker { stroke: var(--surface); stroke-width: 1.5; }
 
 /* =========================================================
    Export / import JSON
@@ -1233,33 +1131,15 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* =========================================================
-   Sankey : tout le diagramme dans sa carte
+   Sankey : tout le diagramme dans sa zone
    ========================================================= */
 
-/* Le diagramme se redimensionne pour tenir dans sa carte, en largeur comme en
+/* Le diagramme se redimensionne pour tenir dans sa zone, en largeur comme en
    hauteur : aucun défilement interne, dans aucune direction. */
 .viz-body .sankey-svg {
   display: block;
   width: 100%;
   max-width: 100%;
-}
-
-/* =========================================================
-   Graphique : défilement horizontal des longues périodes
-   ========================================================= */
-
-/* À la semaine, une année entière dépasse la largeur de la carte. Le pas entre
-   deux points reste alors lisible et c'est la zone qui défile, latéralement et
-   elle seule — la classe n'est posée que quand le tracé déborde vraiment. */
-.viz-body.is-scrollable {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-
-.viz-body.is-scrollable > svg {
-  width: auto;
-  max-width: none;
 }
 
 /* =========================================================
@@ -1497,115 +1377,12 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* =========================================================
-   Donut de répartition
-   ========================================================= */
-.donut-wrap {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-}
-
-.donut-body {
-  flex: none;
-  width: min(240px, 100%);
-}
-.donut-body svg { width: 100%; height: auto; margin-inline: auto; }
-
-/* Cycle de six teintes, réutilisé par les parts et par leur pastille de légende. */
-[data-shade="0"] { --slice-color: var(--chart-1); }
-[data-shade="1"] { --slice-color: var(--chart-2); }
-[data-shade="2"] { --slice-color: var(--chart-3); }
-[data-shade="3"] { --slice-color: var(--chart-4); }
-[data-shade="4"] { --slice-color: var(--chart-5); }
-[data-shade="5"] { --slice-color: var(--chart-6); }
-
-.slice {
-  fill: var(--slice-color);
-  stroke: var(--surface);
-  stroke-width: 2;
-  transition: opacity .15s ease;
-  cursor: pointer;
-}
-.slice:hover { opacity: .78; }
-
-/* L'anneau du cas « une seule part » est tracé au trait, pas en aplat. */
-.slice.is-ring { fill: none; stroke: var(--slice-color); }
-
-.donut-total {
-  font-family: inherit;
-  font-size: 17px;
-  font-weight: 600;
-  fill: var(--fg);
-}
-
-.donut-caption {
-  font-family: inherit;
-  font-size: 10px;
-  fill: var(--fg-faint);
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-
-/* Légende */
-.donut-legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1 1 14rem;
-  min-width: 0;
-}
-
-.legend-row {
-  display: flex;
-  align-items: baseline;
-  gap: .6rem;
-  padding: .4rem 0;
-  border-bottom: 1px solid var(--border);
-  font-size: .85rem;
-}
-.legend-row:last-child { border-bottom: none; }
-
-.legend-swatch {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  align-self: center;
-  background: var(--slice-color);
-}
-
-.legend-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.legend-value {
-  flex: none;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.legend-share {
-  flex: none;
-  width: 4rem;
-  text-align: right;
-  font-size: .78rem;
-  color: var(--fg-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* =========================================================
    Alerte sur un montant négatif
    ========================================================= */
 
 /* Kimchi n'est appliqué qu'aux valeurs en grands caractères gras : à cette
    taille le contraste de 3,8:1 sur blanc satisfait le seuil AA « large text ».
    Les montants de la liste, plus petits, restent en gris foncé. */
-.stat-value.is-alert,
 .account-balance.is-alert,
 .hero-value.is-alert {
   color: var(--accent);
@@ -1867,71 +1644,62 @@ html[data-auth="pending"] body > :not(.nav):not(.cloud-banner) { visibility: hid
   --heat-4: var(--color-dark-royalty);
 }
 
-/* Colonne des jours fixe à gauche, grille qui défile à droite */
-.heat-frame {
+/* Marge des mois, puis sept colonnes de même largeur */
+.heat-grid {
+  display: grid;
+  grid-template-columns: 3.4rem repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.heat-weekdays {
+  margin-bottom: .3rem;
+  font-size: .75rem;
+  text-align: center;
+  color: var(--fg-faint);
+}
+
+.heat-month {
   display: flex;
-  align-items: flex-start;
-}
-
-.heat-frame > .heat-days {
-  flex: none;
-  width: auto;
-  padding-top: 2px;   /* même décalage que la grille, pour l'alignement */
-}
-
-/* Seule la grille défile, latéralement ; la bulle reste au-dessus, non rognée. */
-.heat-scroll {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
-  padding: 2px 0 .35rem;
-}
-
-/* Dimensionné en pixels par dashboard.js : pas d'étirement à la largeur. */
-.heat-scroll > .heat-svg {
-  width: auto;
-  max-width: none;
-}
-
-.heat-axis-label {
-  font-size: 9.5px;
-  fill: var(--fg-faint);
+  align-items: center;
+  gap: .3rem;
+  font-size: .8rem;
+  white-space: nowrap;
+  color: var(--fg-muted);
 }
 
 .heat-cell {
-  fill: var(--heat-0);
-  cursor: pointer;   /* aussi requis par iOS pour signaler le toucher */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  border-radius: 5px;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
 }
-.heat-cell[data-level="1"] { fill: var(--heat-1); }
-.heat-cell[data-level="2"] { fill: var(--heat-2); }
-.heat-cell[data-level="3"] { fill: var(--heat-3); }
-.heat-cell[data-level="4"] { fill: var(--heat-4); }
+.heat-cell.is-future { color: var(--border-strong); }   /* à venir : le numéro seul */
+.heat-cell[data-day] { cursor: pointer; }   /* aussi requis par iOS pour signaler le toucher */
+.heat-cell[data-level="0"] { background: var(--heat-0); }
+.heat-cell[data-level="1"] { background: var(--heat-1); color: var(--fg); }
+.heat-cell[data-level="2"] { background: var(--heat-2); color: var(--color-midnight-blue); }
+.heat-cell[data-level="3"] { background: var(--heat-3); color: #fff; }
+.heat-cell[data-level="4"] { background: var(--heat-4); color: #fff; }
 
 @media (hover: hover) {
-  .heat-cell:hover {
-    stroke: var(--color-midnight-blue);
-    stroke-width: 1;
-  }
+  .heat-cell[data-day]:hover { box-shadow: 0 0 0 1px var(--color-midnight-blue); }
 }
 
 /* Contour du jour, posé autour de la case sans la recouvrir */
-.heat-today {
-  fill: none;
-  stroke: var(--color-midnight-blue);
-  stroke-width: 1.5;
-  pointer-events: none;
+.heat-cell.is-today {
+  outline: 1.5px solid var(--color-midnight-blue);
+  outline-offset: 1px;
 }
 
 /* Légende « Moins … Plus » */
 .heat-legend {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 3px;
-  margin-top: .5rem;
   font-size: .72rem;
   color: var(--fg-faint);
 }
@@ -2012,8 +1780,8 @@ html[data-auth="pending"] body > :not(.nav):not(.cloud-banner) { visibility: hid
 .heat-tx[data-type="transfert"] .heat-tx-amount { color: var(--fg-muted); }
 
 /* =========================================================
-   Page Transactions
-   Tout est limité à .page-tx : les autres pages ne sont pas concernées.
+   Pages Dashboard et Transactions
+   Tout est limité à .page-tx : Comptes et la connexion ne sont pas concernées.
    Fond blanc, aucun cadre : l'espace et la typographie séparent les zones.
    ========================================================= */
 
@@ -2043,6 +1811,36 @@ html[data-auth="pending"] body > :not(.nav):not(.cloud-banner) { visibility: hid
     align-items: start;
   }
 }
+
+/* -- Dashboard : un tiers, deux tiers -- */
+@media (min-width: 1100px) {
+  .tx-layout.is-dashboard {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: clamp(3rem, 5vw, 6rem);
+  }
+}
+
+.curve { margin-top: 2.75rem; }
+
+.curve-head,
+.heat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.curve-value {
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.curve-head .figure-note { margin-left: 0; font-weight: 400; letter-spacing: 0; white-space: nowrap; }
+
+.viz + .viz { margin-top: 2.75rem; }
 
 /* -- Boutons discrets et menus « … » -- */
 .btn-quiet {

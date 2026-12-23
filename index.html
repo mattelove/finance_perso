@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Transactions — Finances</title>
+  <title>Dashboard — Finances</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="page-tx">
 
   <!-- ============ Navigation ============ -->
   <nav class="nav" aria-label="Navigation principale">
-    <a class="nav-link is-current" href="index.html" aria-current="page">Transactions</a>
-    <a class="nav-link" href="dashboard.html">Dashboard</a>
+    <a class="nav-link is-current" href="index.html" aria-current="page">Dashboard</a>
+    <a class="nav-link" href="transactions.html">Transactions</a>
     <a class="nav-link" href="comptes.html">Comptes</a>
     <button type="button" class="nav-link nav-logout" id="logoutBtn">
       <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
@@ -21,313 +21,84 @@
     </button>
   </nav>
 
-  <!-- Deux moitiés : chiffres à gauche, liste à droite. Empilées sur écran étroit. -->
-  <main class="tx-layout">
+  <!-- Un tiers, deux tiers. Colonnes empilées sur écran étroit. -->
+  <main class="tx-layout is-dashboard">
 
-    <!-- ============ Moitié gauche : titre, actions, chiffres ============ -->
+    <!-- ============ Colonne gauche : titre, chiffres, courbe ============ -->
     <section class="tx-side" aria-label="Résumé">
-      <h1>Transactions</h1>
-
-      <div class="tx-actions">
-        <button type="button" class="btn-quiet" id="openFormBtn">Ajouter</button>
-        <button type="button" class="btn-quiet" id="exportBtn">Exporter</button>
-
-        <!-- Actions moins fréquentes, rangées dans un menu -->
-        <div class="menu" id="moreMenu">
-          <button type="button" class="btn-quiet btn-more" id="moreBtn"
-                  aria-label="Autres actions" aria-expanded="false" aria-controls="moreList">…</button>
-          <div class="menu-list" id="moreList" hidden>
-            <button type="button" class="menu-item" id="importBtn">Importer</button>
-            <button type="button" class="menu-item" id="pasteBtn">Importer via du code</button>
-            <button type="button" class="menu-item" id="openCatsBtn">Modifier les catégories</button>
-          </div>
-        </div>
-
-        <!-- Déclenché par « Importer », jamais affiché -->
-        <input type="file" id="importFile" accept=".json,application/json" hidden>
-      </div>
-
-      <!-- Retour d'import/export : erreur de validation ou confirmation de succès -->
-      <p class="form-error page-notice" id="ioNotice" role="status" hidden></p>
+      <h1>Dashboard</h1>
 
       <!-- Chiffres de la période choisie ; le patrimoine est toujours celui du jour -->
       <dl class="figures">
         <div class="figure">
           <dt>Revenus</dt>
-          <dd id="statIncome">0,00 €</dd>
+          <dd id="kpiIncome">0,00 €</dd>
         </div>
         <div class="figure">
           <dt>Dépenses</dt>
-          <dd id="statExpense">0,00 €</dd>
+          <dd id="kpiExpense">0,00 €</dd>
         </div>
         <div class="figure">
           <dt>Solde</dt>
-          <dd id="statBalance">0,00 €</dd>
+          <dd id="kpiBalance">0,00 €</dd>
         </div>
         <div class="figure">
-          <dt>Dépense moyenne par jour <span class="figure-note">hors loyer</span></dt>
-          <dd id="statDaily">—</dd>
+          <dt>Investissement</dt>
+          <dd id="kpiInvest">0,00 €</dd>
         </div>
         <div class="figure">
           <dt>Patrimoine <span class="figure-note">aujourd’hui</span></dt>
-          <dd id="statWealth">0,00 €</dd>
+          <dd id="kpiWealth">0,00 €</dd>
         </div>
       </dl>
+
+      <!-- Courbe construite par dashboard.js -->
+      <section class="curve" aria-labelledby="curveTitle">
+        <div class="curve-head">
+          <h2 id="curveTitle">Dépense moyenne par jour <span class="figure-note">hors loyer</span></h2>
+          <p class="curve-value" id="kpiDaily">—</p>
+        </div>
+        <div class="viz-body" id="curveBody">
+          <svg id="curve" class="curve-svg" role="img" aria-label="Évolution de la dépense moyenne par jour sur la période"></svg>
+          <div class="tip" id="curveTip" hidden></div>
+        </div>
+        <p class="viz-empty" id="curveEmpty" hidden></p>
+      </section>
     </section>
 
-    <!-- ============ Moitié droite : période et liste ============ -->
-    <section class="tx-content" aria-label="Liste des transactions">
+    <!-- ============ Colonne droite : période, Sankey, calendrier ============ -->
+    <div class="tx-content">
       <!-- Barre de filtre temporel, construite par time-filter.js -->
       <div id="timeBar"></div>
 
-      <div class="list-tools">
-        <span id="statCount" aria-live="polite">0 opération</span>
-
-        <!-- Filtres par type et par catégorie : ils ne modifient que la liste -->
-        <div class="cat-filter" id="catFilter">
-          <button type="button" class="btn-quiet" id="catFilterBtn"
-                  aria-haspopup="dialog" aria-expanded="false">
-            <span>Filtrer</span>
-            <span class="chip-count" id="catFilterCount" hidden></span>
-          </button>
-
-          <div class="popover popover-right card" id="catFilterPop"
-               role="dialog" aria-label="Filtrer la liste" hidden>
-            <div class="cat-filter-head">
-              <p class="cat-filter-title">Filtrer la liste</p>
-              <button type="button" class="btn-link" id="catFilterClear">Tout effacer</button>
-            </div>
-
-            <p class="cat-filter-label">Type</p>
-            <div class="filters" id="filters" role="group" aria-label="Filtrer par type">
-              <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">Tout</button>
-              <button type="button" class="chip" data-filter="depense" aria-pressed="false">Dépenses</button>
-              <button type="button" class="chip" data-filter="revenu" aria-pressed="false">Revenus</button>
-              <button type="button" class="chip" data-filter="investissement" aria-pressed="false">Investissements</button>
-              <button type="button" class="chip" data-filter="transfert" aria-pressed="false">Transferts</button>
-            </div>
-
-            <p class="cat-filter-title cat-filter-subtitle">Catégories</p>
-            <!-- Un groupe par type, reconstruit à chaque ouverture -->
-            <div class="cat-filter-groups" id="catFilterGroups"></div>
-
-            <p class="cat-filter-hint">Aucune sélection = toutes les catégories.</p>
-          </div>
+      <section class="viz" aria-labelledby="sankeyTitle">
+        <h2 id="sankeyTitle">Flux</h2>
+        <!-- SVG construit par dashboard.js -->
+        <div class="viz-body" id="sankeyBody">
+          <svg id="sankey" class="sankey-svg" role="img" aria-label="Diagramme de flux des revenus vers les dépenses"></svg>
+          <div class="tip" id="sankeyTip" hidden></div>
         </div>
-      </div>
+        <p class="viz-empty" id="sankeyEmpty" hidden>Aucun flux sur cette période.</p>
+      </section>
 
-      <!-- Rempli dynamiquement par script.js -->
-      <ul class="tx-list" id="txList"></ul>
+      <section class="viz" aria-labelledby="heatTitle">
+        <div class="heat-head">
+          <h2 id="heatTitle">Calendrier</h2>
+          <!-- Légende, construite par dashboard.js -->
+          <div class="heat-legend" id="heatLegend" aria-hidden="true"></div>
+        </div>
 
-      <!-- Affiché quand la liste (filtrée) est vide -->
-      <div class="empty" id="emptyState" hidden>
-        <p class="empty-title">Aucune transaction</p>
-        <p class="empty-text">Rien pour cette période ou ces filtres.</p>
-      </div>
-    </section>
+        <div class="viz-body" id="heatBody">
+          <div class="heat-grid heat-weekdays" aria-hidden="true">
+            <span></span><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>
+          </div>
+          <!-- Une ligne par semaine, remplie par dashboard.js -->
+          <div class="heat-grid" id="heat"></div>
+          <div class="tip heat-tip" id="heatTip" hidden></div>
+        </div>
+      </section>
+    </div>
   </main>
-
-  <!-- ============ Modal : formulaire d'ajout ============ -->
-  <div class="modal" id="modal" hidden>
-    <div class="modal-backdrop" data-close></div>
-
-    <div class="modal-panel card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-head">
-        <h2 id="modalTitle">Nouvelle transaction</h2>
-        <button type="button" class="btn-icon" data-close aria-label="Fermer">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <form id="txForm" novalidate>
-        <div class="field">
-          <label for="type">Type</label>
-          <div class="select-wrap">
-            <select id="type" name="type" required>
-              <option value="depense">Dépense</option>
-              <option value="revenu">Revenu</option>
-              <option value="investissement">Investissement</option>
-              <option value="transfert">Transfert</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="name">Nom</label>
-          <input type="text" id="name" name="name" placeholder="Ex. Courses du samedi" maxlength="60" required>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label for="amount">Montant</label>
-            <div class="input-affix">
-              <input type="number" id="amount" name="amount" placeholder="0,00" step="0.01" min="0" required>
-              <span class="affix">€</span>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="date">Date</label>
-            <input type="date" id="date" name="date" required>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="category">Catégorie</label>
-          <div class="select-wrap">
-            <!-- Options injectées dynamiquement selon le type choisi -->
-            <select id="category" name="category" required></select>
-          </div>
-        </div>
-
-        <!-- Sens du transfert : visible uniquement quand le type est "Transfert" -->
-        <div class="field" id="directionField" hidden>
-          <label for="direction">Sens</label>
-          <div class="select-wrap">
-            <select id="direction" name="direction">
-              <option value="vers-epargne">Vers Épargne</option>
-              <option value="depuis-epargne">Depuis Épargne</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Remboursement : visible uniquement quand le type est "Revenu" -->
-        <div class="field" id="linkField" hidden>
-          <label>Remboursement <span class="label-hint">optionnel</span></label>
-
-          <button type="button" class="btn btn-ghost btn-block" id="linkToggle">
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon icon-sm">
-              <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>
-            </svg>
-            Lier à une dépense
-          </button>
-
-          <!-- Sélecteur, rempli par script.js -->
-          <div class="link-picker" id="linkPicker" hidden>
-            <input type="text" id="linkSearch" placeholder="Rechercher une dépense…" autocomplete="off">
-            <ul class="link-list" id="linkList"></ul>
-            <p class="link-empty" id="linkEmpty" hidden>Aucune dépense ne correspond.</p>
-          </div>
-
-          <!-- Résumé du lien retenu -->
-          <div class="link-chosen" id="linkChosen" hidden>
-            <span class="badge badge-link" id="linkChosenText"></span>
-            <button type="button" class="btn-icon btn-icon-sm" id="linkClear" aria-label="Retirer le lien">
-              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon icon-sm"><path d="M18 6 6 18M6 6l12 12"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <p class="form-error" id="formError" hidden></p>
-
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-close>Annuler</button>
-          <button type="submit" class="btn btn-primary">Enregistrer</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============ Modal : confirmation d'import ============ -->
-  <div class="modal modal-confirm" id="confirmModal" hidden>
-    <div class="modal-backdrop" data-confirm-close></div>
-
-    <div class="modal-panel card modal-panel-sm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <div class="modal-head">
-        <h2 id="confirmTitle">Remplacer les transactions ?</h2>
-        <button type="button" class="btn-icon" data-confirm-close aria-label="Fermer">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <p class="confirm-text" id="confirmText"></p>
-
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-confirm-close>Annuler</button>
-        <button type="button" class="btn btn-primary" id="confirmOk">Remplacer</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============ Modal : import additif par collage de code ============ -->
-  <div class="modal" id="pasteModal" hidden>
-    <div class="modal-backdrop" data-paste-close></div>
-
-    <div class="modal-panel card" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
-      <div class="modal-head">
-        <h2 id="pasteTitle">Importer des transactions via du code</h2>
-        <button type="button" class="btn-icon" data-paste-close aria-label="Fermer">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="field">
-        <label for="pasteInput">Bloc JSON</label>
-        <textarea id="pasteInput" class="paste-input" rows="9" spellcheck="false" autocomplete="off"
-                  placeholder='[{ "type": "depense", "name": "Courses", "amount": 42.5, "category": "Courses", "date": "2026-09-19" }]'></textarea>
-        <p class="paste-hint">
-          Un tableau JSON de transactions. Les champs « id » et « createdAt » sont générés s’ils
-          sont absents. Les transactions déjà enregistrées sont conservées.
-        </p>
-      </div>
-
-      <p class="form-error" id="pasteError" hidden></p>
-
-      <!-- Résumé de contrôle, affiché après validation et avant l'ajout définitif -->
-      <div class="paste-summary" id="pasteSummary" hidden>
-        <p class="paste-summary-title" id="pasteSummaryTitle"></p>
-        <ul class="paste-summary-list" id="pasteSummaryList"></ul>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-paste-close>Annuler</button>
-        <button type="button" class="btn btn-primary" id="pasteSubmit">Ajouter les transactions</button>
-        <!-- Confirmation finale : distincte du bouton de contrôle, pour qu'un
-             double-clic ne puisse pas enchaîner validation et ajout. -->
-        <button type="button" class="btn btn-primary paste-confirm" id="pasteConfirm" hidden>Confirmer l’ajout</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============ Modal : gestion des catégories ============ -->
-  <div class="modal" id="catsModal" hidden>
-    <div class="modal-backdrop" data-cats-close></div>
-
-    <div class="modal-panel card" role="dialog" aria-modal="true" aria-labelledby="catsTitle">
-      <div class="modal-head">
-        <h2 id="catsTitle">Catégories</h2>
-        <button type="button" class="btn-icon" data-cats-close aria-label="Fermer">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <!-- Un onglet par type de transaction, généré par script.js -->
-      <div class="cat-tabs" id="catTabs" role="tablist" aria-label="Type de transaction"></div>
-
-      <!-- Catégories du type actif -->
-      <ul class="cat-list" id="catList"></ul>
-
-      <!-- Ajout d'une catégorie au type actif -->
-      <form class="cat-add" id="catAddForm">
-        <input type="text" id="catInput" placeholder="Nouvelle catégorie" maxlength="40" autocomplete="off">
-        <button type="submit" class="btn btn-ghost">Ajouter</button>
-      </form>
-
-      <p class="form-error" id="catError" hidden></p>
-
-      <div class="modal-actions">
-        <button type="button" class="btn btn-primary" data-cats-close>Fermer</button>
-      </div>
-    </div>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"
           integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok"
@@ -335,7 +106,7 @@
   <script src="supabase-client.js"></script>
   <script src="shared.js"></script>
   <script src="time-filter.js"></script>
-  <!-- store.js vérifie la connexion, charge les données, puis lance script.js -->
-  <script src="store.js" data-app="script.js"></script>
+  <!-- store.js vérifie la connexion, charge les données, puis lance dashboard.js -->
+  <script src="store.js" data-app="dashboard.js"></script>
 </body>
 </html>

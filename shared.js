@@ -1,7 +1,7 @@
 /* =========================================================
-   Finances perso — socle commun aux pages Transactions et Dashboard
+   Finances perso — socle commun aux pages de l'application
    Constantes, formatteurs et accès au stockage, partagés pour
-   éviter toute divergence entre les deux pages.
+   éviter toute divergence entre les pages.
    Chargé en script classique (pas de module). Le stockage passe par
    Supabase : voir store.js, chargé après ce fichier.
    ========================================================= */
@@ -119,11 +119,6 @@ function formatMoney(amount) {
 /** Formate un montant en version courte, pour les espaces contraints. */
 function formatCompact(amount) {
   return `${compactFormatter.format(amount)} €`;
-}
-
-/** Formate un pourcentage déjà exprimé en ratio (0.42 -> "42 %"). */
-function formatPercent(ratio) {
-  return `${(ratio * 100).toFixed(1).replace('.', ',')} %`;
 }
 
 /** Formate une date ISO (AAAA-MM-JJ) en date française complète. */
@@ -328,6 +323,61 @@ function totalsFor(rows, flows) {
     expense: roundCents(expense - deducted),
     invest,
   };
+}
+
+/* ---------------------------------------------------------
+   Dépense moyenne par jour
+   --------------------------------------------------------- */
+
+/** Catégorie exclue de la dépense moyenne par jour, comparée sans casse ni espaces. */
+const RENT_CATEGORY = 'loyer';
+
+function isRentCategory(category) {
+  return String(category ?? '').trim().toLowerCase() === RENT_CATEGORY;
+}
+
+/** Nombre de jours entre deux dates ISO, bornes comprises (0 si la fin précède le début). */
+function daysBetween(start, end) {
+  // En UTC, un changement d'heure ne fausse pas le compte.
+  return Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1);
+}
+
+/**
+ * Nombre de jours de la période choisie, sans dépasser aujourd'hui.
+ * Plusieurs mois : somme de leurs jours. Aucune période : depuis la première transaction.
+ * @param {object} timeFilter  filtre de période de la page (time-filter.js)
+ * @param {Array} all          toutes les transactions
+ */
+function elapsedDays(today, timeFilter, all) {
+  const upToToday = (start, end) => daysBetween(start, end < today ? end : today);
+
+  const range = timeFilter.rangeBounds();
+  if (range) return upToToday(range.start, range.end);
+
+  const { value: year, touched } = timeFilter.year();
+  const months = timeFilter.months();
+  if (months.length) {
+    return months.reduce((total, month) => total + upToToday(toISO(year, month, 1), endOfMonth(year, month)), 0);
+  }
+
+  if (touched) return upToToday(toISO(year, 0, 1), toISO(year, 11, 31));
+
+  const first = all.reduce((min, tx) => (tx.date < min ? tx.date : min), today);
+  return all.length ? daysBetween(first, today) : 0;
+}
+
+/**
+ * Dépense moyenne par jour écoulé, hors loyer ; null si aucun jour écoulé.
+ * Remboursements déduits ; les non reliés le sont en entier de ces dépenses hors loyer.
+ * @param {Array} rows  transactions de la période
+ */
+function dailyAverage(rows, flows, timeFilter, all) {
+  const today = todayISO();
+  const days = elapsedDays(today, timeFilter, all);
+  if (!days) return null;
+
+  const counted = rows.filter((tx) => tx.date <= today && !isRentCategory(tx.category));
+  return totalsFor(counted, flows).expense / days;
 }
 
 /* ---------------------------------------------------------

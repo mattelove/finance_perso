@@ -102,9 +102,6 @@ let pendingLink = null;
 /** Tolérance sur les comparaisons de montants, pour absorber les flottants. */
 const EPSILON = 0.005;
 
-/** Catégorie exclue de la dépense moyenne par jour, comparée sans casse ni espaces. */
-const RENT_CATEGORY = 'loyer';
-
 /* ---------------------------------------------------------
    Utilitaires locaux
    --------------------------------------------------------- */
@@ -1616,49 +1613,6 @@ function renderRow(tx) {
   return li;
 }
 
-/** Nombre de jours entre deux dates ISO, bornes comprises (0 si la fin précède le début). */
-function daysBetween(start, end) {
-  // En UTC, un changement d'heure ne fausse pas le compte.
-  return Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1);
-}
-
-/**
- * Nombre de jours de la période choisie, sans dépasser aujourd'hui.
- * Plusieurs mois : somme de leurs jours. Aucune période : depuis la première transaction.
- */
-function elapsedDays(today) {
-  const upToToday = (start, end) => daysBetween(start, end < today ? end : today);
-
-  const range = timeFilter.rangeBounds();
-  if (range) return upToToday(range.start, range.end);
-
-  const { value: year, touched } = timeFilter.year();
-  const months = timeFilter.months();
-  if (months.length) {
-    return months.reduce((total, month) => total + upToToday(toISO(year, month, 1), endOfMonth(year, month)), 0);
-  }
-
-  if (touched) return upToToday(toISO(year, 0, 1), toISO(year, 11, 31));
-
-  const first = transactions.reduce((min, tx) => (tx.date < min ? tx.date : min), today);
-  return transactions.length ? daysBetween(first, today) : 0;
-}
-
-/**
- * Dépense moyenne par jour écoulé, hors loyer ; null si aucun jour écoulé.
- * Remboursements déduits ; les non reliés le sont en entier de ces dépenses hors loyer.
- */
-function dailyAverage(rows, flows) {
-  const today = todayISO();
-  const days = elapsedDays(today);
-  if (!days) return null;
-
-  const counted = rows.filter(
-    (tx) => tx.date <= today && String(tx.category ?? '').trim().toLowerCase() !== RENT_CATEGORY,
-  );
-  return totalsFor(counted, flows).expense / days;
-}
-
 /** Met à jour les chiffres de gauche, sur toutes les transactions de la période. */
 function renderStats(rows) {
   // Les liens des remboursements sont cherchés dans toutes les transactions.
@@ -1667,7 +1621,7 @@ function renderStats(rows) {
 
   // Investissements et transferts n'entrent pas dans le solde. Le « || 0 » évite « -0,00 € ».
   const balance = roundCents(income - expense) || 0;
-  const daily = dailyAverage(rows, flows);
+  const daily = dailyAverage(rows, flows, timeFilter, transactions);
 
   // Toujours le patrimoine du jour, quelle que soit la période choisie.
   const { patrimoine } = balancesAt(transactions, startBalances, todayISO());
