@@ -286,7 +286,7 @@ function renderKpis() {
   const rows = filtered();
   const end = periodEnd();
 
-  // Dépenses nettes des remboursements ; seul leur excédent compte en revenu.
+  // Dépenses nettes des remboursements, reliés ou non ; seul leur excédent compte en revenu.
   const { income, expense, invest } = totalsFor(rows, netFlows(transactions));
 
   $('#kpiIncome').textContent  = formatMoney(income);
@@ -376,20 +376,27 @@ function groupMinorNodes(nodes, reference) {
   return [...kept, { label: `Autres (${minor.length})`, value, breakdown: minor }];
 }
 
+/** Entrée du Sankey qui réunit les remboursements sans dépense connue. */
+const UNLINKED_LABEL = 'Remboursements non reliés';
+
 /**
  * Construit le modèle du Sankey : revenus par catégorie, macro-catégories,
- * et détail sous chaque macro. Les dépenses sont prises en montant NET.
+ * et détail sous chaque macro. Les dépenses sont prises nettes de leurs
+ * remboursements reliés ; les non reliés forment une entrée à part, faute de
+ * connaître la catégorie à réduire.
  */
 function buildFlowModel(rows) {
   const incomeTotals = new Map();
   const expenseTotals = new Map();
   const investTotals = new Map();
   const flows = netFlows(transactions);
+  let unlinked = 0;
 
   for (const tx of rows) {
     if (tx.type === 'revenu') {
       // Un remboursement réduit sa dépense : seul un excédent rentre comme revenu.
-      const { income } = flows.get(tx.id);
+      const { income, unlinkedRefund } = flows.get(tx.id);
+      unlinked += unlinkedRefund;
       if (income > 0) incomeTotals.set(tx.category, (incomeTotals.get(tx.category) ?? 0) + income);
     } else if (tx.type === 'depense') {
       const net = flows.get(tx.id).expense;
@@ -399,7 +406,10 @@ function buildFlowModel(rows) {
     }
   }
 
+  // Toujours après les revenus, quel que soit son montant.
   const incomes = toSortedNodes(incomeTotals);
+  if (unlinked > 0) incomes.push({ label: UNLINKED_LABEL, value: unlinked });
+
   const expenses = toSortedNodes(expenseTotals);
   const invests = toSortedNodes(investTotals);
 
@@ -428,12 +438,12 @@ function buildFlowModel(rows) {
   pushMacro('Investissement', invests);
   if (epargne > 0) macros.push({ label: 'Épargne', value: epargne, details: [] });
 
-  return { incomes, macros, totalIncome, totalOut };
+  return { incomes, macros, totalIncome, totalOut, hasUnlinked: unlinked > 0 };
 }
 
 function renderSankey() {
   const model = buildFlowModel(filtered());
-  const { incomes, macros, totalIncome, totalOut } = model;
+  const { incomes, macros, totalIncome, totalOut, hasUnlinked } = model;
 
   // Rien à dessiner.
   if (totalIncome === 0 && totalOut === 0) {
@@ -818,7 +828,7 @@ function renderSankey() {
     'text-anchor': 'middle',
     class: 'flow-label is-center',
   });
-  centerLabel.textContent = `Revenus totaux · ${formatCompact(totalIncome)}`;
+  centerLabel.textContent = `${hasUnlinked ? 'Entrées totales' : 'Revenus totaux'} · ${formatCompact(totalIncome)}`;
   textLayer.appendChild(centerLabel);
 
   sankeySvg.appendChild(leaderLayer);

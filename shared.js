@@ -210,13 +210,14 @@ function saveCategories(map) {
 }
 
 /* ---------------------------------------------------------
-   Remboursements liés
+   Remboursements
    --------------------------------------------------------- */
 
 /*
  * Un revenu peut porter un champ optionnel `linkedExpenseId` pointant vers une
  * dépense : il la rembourse au lieu de compter comme un revenu à part entière.
- * Le calcul est fait par netFlows(), utilisée par toutes les pages.
+ * Un remboursement sans dépense connue réduit le total des dépenses de la période.
+ * Le calcul est fait par netFlows() et totalsFor(), communes à Transactions et Dashboard.
  * Le champ est absent par défaut, donc les données antérieures restent valides.
  */
 
@@ -241,7 +242,7 @@ function refundsFor(expenseId, list, exceptId = null) {
 const REFUND_CATEGORY = 'remboursement';
 
 /** Vrai si un remboursement n'est relié à aucune dépense, ou à une dépense introuvable. */
-function needsLink(tx, list) {
+function isUnlinkedRefund(tx, list) {
   return tx.type === 'revenu'
     && String(tx.category ?? '').trim().toLowerCase() === REFUND_CATEGORY
     && !isRefund(tx, list);
@@ -260,18 +261,22 @@ function roundCents(value) {
  * - Un remboursement relié compte pour 0, sauf l'excédent une fois la dépense
  *   épuisée : il devient un revenu à la date du remboursement. Les remboursements
  *   sont déduits par ordre de date, l'excédent revient donc aux derniers.
- * - Un remboursement sans dépense trouvée reste un revenu ordinaire.
+ * - Un remboursement non relié (ou dont la dépense est introuvable) n'est ni un
+ *   revenu ni une dépense : son montant est mis à part dans `unlinkedRefund`, et
+ *   totalsFor() le déduit du total de la période, sans toucher aux catégories.
  * @param {Array} all  TOUTES les transactions, pas seulement celles de la période :
  *                     un remboursement peut arriver un autre mois que sa dépense
- * @returns {Map<string, {income: number, expense: number}>} par id de transaction
+ * @returns {Map<string, {income: number, expense: number, unlinkedRefund: number}>} par id de transaction
  */
 function netFlows(all) {
   const flows = new Map();
 
   for (const tx of all) {
+    const unlinked = isUnlinkedRefund(tx, all);
     flows.set(tx.id, {
-      income: tx.type === 'revenu' ? tx.amount : 0,
+      income: tx.type === 'revenu' && !unlinked ? tx.amount : 0,
       expense: tx.type === 'depense' ? tx.amount : 0,
+      unlinkedRefund: unlinked ? tx.amount : 0,
     });
   }
 
@@ -298,7 +303,8 @@ function hasRefunds(tx, list) {
 }
 
 /**
- * Totaux d'une période, remboursements appliqués.
+ * Totaux d'une période, remboursements appliqués. Les remboursements non reliés
+ * réduisent les dépenses jusqu'à 0 ; le surplus éventuel compte comme un revenu.
  * @param {Array} rows  transactions de la période
  * @param {Map} flows   résultat de netFlows() sur l'ensemble des transactions
  */
@@ -306,15 +312,22 @@ function totalsFor(rows, flows) {
   let income = 0;
   let expense = 0;
   let invest = 0;
+  let unlinked = 0;
 
   for (const tx of rows) {
     const flow = flows.get(tx.id);
     income += flow.income;
     expense += flow.expense;
+    unlinked += flow.unlinkedRefund;
     if (tx.type === 'investissement') invest += tx.amount;
   }
 
-  return { income, expense, invest };
+  const deducted = Math.min(unlinked, expense);
+  return {
+    income: roundCents(income + unlinked - deducted),
+    expense: roundCents(expense - deducted),
+    invest,
+  };
 }
 
 /* ---------------------------------------------------------

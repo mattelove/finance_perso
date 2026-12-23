@@ -377,7 +377,7 @@ function handleSubmit(event) {
 /** Demande confirmation avant de supprimer : l'opération est définitive. */
 function confirmDelete(tx) {
   const refunds = hasRefunds(tx, transactions)
-    ? ' Les remboursements qui lui sont reliés redeviendront des revenus ordinaires.'
+    ? ' Ses remboursements ne seront plus reliés à aucune dépense.'
     : '';
 
   askConfirm({
@@ -393,7 +393,7 @@ function confirmDelete(tx) {
 function deleteTransaction(id) {
   transactions = transactions.filter((tx) => tx.id !== id);
 
-  // Si c'était une dépense, ses remboursements redeviennent des revenus ordinaires.
+  // Si c'était une dépense, ses remboursements ne sont plus reliés à rien.
   for (const tx of transactions) {
     if (tx.linkedExpenseId === id) delete tx.linkedExpenseId;
   }
@@ -1588,7 +1588,7 @@ function rowNotes(tx) {
     const target = transactions.find((item) => item.id === tx.linkedExpenseId);
     return [el('span', 'tx-note is-link', `→ lié à ${target.name}`)];
   }
-  return needsLink(tx, transactions) ? [el('span', 'tx-note', 'à relier')] : [];
+  return [];
 }
 
 /** Construit l'élément <li> d'une transaction : nom et catégorie, date, montant, menu. */
@@ -1644,7 +1644,10 @@ function elapsedDays(today) {
   return transactions.length ? daysBetween(first, today) : 0;
 }
 
-/** Dépense moyenne par jour écoulé, remboursements déduits et hors loyer ; null si aucun jour écoulé. */
+/**
+ * Dépense moyenne par jour écoulé, hors loyer ; null si aucun jour écoulé.
+ * Remboursements déduits ; les non reliés le sont en entier de ces dépenses hors loyer.
+ */
 function dailyAverage(rows, flows) {
   const today = todayISO();
   const days = elapsedDays(today);
@@ -1658,7 +1661,7 @@ function dailyAverage(rows, flows) {
 
 /** Met à jour les chiffres de gauche, sur toutes les transactions de la période. */
 function renderStats(rows) {
-  // Remboursements déduits de leur dépense, cherchés dans toutes les transactions.
+  // Les liens des remboursements sont cherchés dans toutes les transactions.
   const flows = netFlows(transactions);
   const { income, expense } = totalsFor(rows, flows);
 
